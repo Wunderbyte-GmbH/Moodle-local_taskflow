@@ -67,6 +67,7 @@
           ]
      }
 }}
+<div class="taskflow-historylist">
 {{#norecords}}
     <div class="norecordsfound">
         <div class="alert alert-warning" role="alert">{{#str}} norecords, local_wunderbyte_table {{/str}}</div>
@@ -98,6 +99,7 @@
                <table class="table" id="{{uniqueid}}">
                     <thead>
                          <tr>
+                              <th class="historytoggle"></th>
                               {{#header}}
                                    {{#headers}}
                                         <th class="{{key}} wb-table-column {{sortclass}}"
@@ -129,8 +131,27 @@
 
 {{^infinitescroll}}
 {{^displayelementsontop}}
-<div class="float-right notontop">{{> local_wunderbyte_table/component_selectrows }}</div>
+{{^norecords}}
+<div class="historytablefooter">
+     <div class="historytablefooter-count">
+          {{! The number of rows on this page is counted and printed by CSS (see styles.css). }}
+          <span class="historytablefooter-shown"></span> {{#str}} historyshownof, local_taskflow {{/str}} {{totalrecords}}
+     </div>
+     <div class="historytablefooter-pagination">
           {{> local_wunderbyte_table/component_pagination }}
+     </div>
+     <div class="historytablefooter-perpage notontop">
+          {{#showrowcountselect}}
+          <select class="rowsperpage form-select w-auto" name="selectrowsperpage-{{uniqueid}}"
+                  aria-label="{{#str}} rowsperpage, local_wunderbyte_table {{/str}}">
+               {{#options}}
+                    <option value="{{value}}" {{selected}}>{{#str}} historyperpage, local_taskflow, {{value}} {{/str}}</option>
+               {{/options}}
+          </select>
+          {{/showrowcountselect}}
+     </div>
+</div>
+{{/norecords}}
           {{> local_wunderbyte_table/component_actionbutton }}
 {{/displayelementsontop}}
 {{/infinitescroll}}
@@ -139,3 +160,4 @@
           {{errormessage}}
      </div>
 {{/errormessage}}
+</div>

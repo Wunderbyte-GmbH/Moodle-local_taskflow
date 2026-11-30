@@ -66,6 +66,21 @@
 }}
 
 <tr id="{{rowid}}" class="{{rowclasses}}" {{#datafields}} data-{{key}}="{{value}}" {{/datafields}}>
+  <td class="historytoggle">
+    {{#invisiblerow}}{{#value}}
+      <button type="button" class="btn btn-link btn-sm p-0 collapsed"
+          data-toggle="collapse"
+          data-bs-toggle="collapse"
+          data-target="#collapseRow{{rowid}}"
+          data-bs-target="#collapseRow{{rowid}}"
+          aria-expanded="false"
+          aria-controls="collapseRow{{rowid}}"
+          aria-label="{{#str}} historytoggledetails, local_taskflow {{/str}}"
+          title="{{#str}} historytoggledetails, local_taskflow {{/str}}">
+        <i class="fa fa-chevron-right" aria-hidden="true"></i>
+      </button>
+    {{/value}}{{/invisiblerow}}
+  </td>
   {{#cardbody}}
     {{#columnclass}}
       <td class="{{.}} {{key}} {{^value}}novalue{{/value}}"
@@ -95,7 +110,7 @@
 
 {{#invisiblerow}}
 <tr>
-  <td colspan="3" class="{{columnclass}} {{key}} {{^value}}novalue{{/value}} border-0"
+  <td colspan="4" class="{{columnclass}} {{key}} {{^value}}novalue{{/value}} border-0"
       data-label="{{key}}"
       data-localized="{{localized}}">
     <div class="collapse my-2 mx-4 bl-border-left" id="collapseRow{{rowid}}">

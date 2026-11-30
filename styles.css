@@ -2,6 +2,82 @@
     display: none;
 }
 
+/* The toggle column only exists for tables with collapsible detail rows (assignment history). */
+.wunderbyte-table-table .historytoggle {
+    display: none;
+}
+
+[id^="local_taskflow_history"] .historytoggle {
+    display: table-cell;
+    width: 1.5rem;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+[id^="local_taskflow_history"] .historytoggle .fa {
+    transition: transform 0.15s ease-in-out;
+}
+
+[id^="local_taskflow_history"] .historytoggle [aria-expanded="true"] .fa {
+    transform: rotate(90deg);
+}
+
+[id^="local_taskflow_history"] td[data-bs-toggle="collapse"] {
+    cursor: pointer;
+}
+
+/* Rows without detail content are not expandable. */
+[id^="local_taskflow_history"] tr:has(+ tr > td.novalue) td[data-bs-toggle="collapse"] {
+    cursor: default;
+}
+
+/* Table footer: row count on the left, pagination centred, rows-per-page select on the right. */
+.taskflow-historylist {
+    counter-reset: taskflowhistoryrows;
+}
+
+.taskflow-historylist tbody > tr[id] {
+    counter-increment: taskflowhistoryrows;
+}
+
+.taskflow-historylist .historytablefooter-shown::before {
+    content: counter(taskflowhistoryrows);
+}
+
+.taskflow-historylist .historytablefooter {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 1rem;
+}
+
+.taskflow-historylist .historytablefooter-perpage {
+    justify-self: end;
+}
+
+.wunderbyte_table_container .wunderbyteTableClass .historytablefooter .wbt-pagination-navs,
+.taskflow-historylist .historytablefooter .pagination {
+    margin: 0;
+}
+
+@media (max-width: 767.98px) {
+    .taskflow-historylist .historytablefooter {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+
+    .taskflow-historylist .historytablefooter-perpage {
+        justify-self: center;
+    }
+}
+
+/* Without the toggle column the first cell starts on the same line as the footer count and the form fields. */
+.taskflow-historylist table:not([id^="local_taskflow_history"]) .historytoggle + th,
+.taskflow-historylist table:not([id^="local_taskflow_history"]) .historytoggle + td {
+    padding-left: 0;
+}
+
 [id^="local_taskflow_history"] td.novalue {
     padding: 0;
     border: none;
