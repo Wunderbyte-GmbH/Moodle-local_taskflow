@@ -24,6 +24,7 @@
 
 namespace local_taskflow\form;
 
+use local_taskflow\local\access\form_access;
 use context_system;
 use core_form\dynamic_form;
 use local_taskflow\local\assignments\types\standard_assignment;
@@ -172,8 +173,10 @@ class notrelevantforme extends dynamic_form {
      * Check user has permission to submit the form.
      */
     protected function check_access_for_dynamic_submission(): void {
-        global $USER;
-        // No check in this case.
+        form_access::require_act_on_assignment(
+            (int)($this->_ajaxformdata['assignmentid'] ?? 0),
+            (int)($this->_ajaxformdata['userid'] ?? 0)
+        );
     }
 
     /**

@@ -113,6 +113,8 @@ class form_base extends dynamic_form {
      */
     protected function check_access_for_dynamic_submission(): void {
         require_login();
+        // All subclasses are steps of the rule wizard, whose last step persists the rule.
+        require_capability('local/taskflow:createrules', $this->get_context_for_dynamic_submission());
     }
 
     /**

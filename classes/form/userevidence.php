@@ -24,6 +24,7 @@
 
 namespace local_taskflow\form;
 
+use local_taskflow\local\access\form_access;
 use cache_helper;
 use context_system;
 use core_form\dynamic_form;
@@ -406,13 +407,28 @@ class userevidence extends dynamic_form {
      * Check user has permission to submit the form.
      */
     protected function check_access_for_dynamic_submission(): void {
-        global $USER;
+        global $DB;
+        $assignmentid = (int)($this->_ajaxformdata['assignmentid'] ?? 0);
+        $userid = (int)($this->_ajaxformdata['userid'] ?? 0);
+        $assigncompid = (int)($this->_ajaxformdata['assingmentcompetencyid'] ?? 0);
+
+        // Uploading (and viewing) is allowed for the assignee, their supervisor or uploaders.
+        form_access::require_act_on_assignment($assignmentid, $userid, 'local/taskflow:uploaduserevidence');
+
+        // Any reference to an existing evidence link must belong to this very user and assignment.
         if (
-            $this->_ajaxformdata['statusmode'] == "view"
-            && !has_capability('local/taskflow:uploaduserevidence', context_system::instance())
-            && $USER->id != $this->_ajaxformdata['userid']
+            !empty($assigncompid)
+            && !$DB->record_exists(
+                'local_taskflow_assgin_comp',
+                ['id' => $assigncompid, 'userid' => $userid, 'assignmentid' => $assignmentid]
+            )
         ) {
-            throw new \moodle_exception('noevidence', 'tool_lp');
+            throw new \moodle_exception('invaliduserevidenceid', 'tool_lp');
+        }
+
+        // Approving/rejecting evidence is a reviewer action, never allowed on your own evidence.
+        if (($this->_ajaxformdata['statusmode'] ?? '') === 'setstatus') {
+            form_access::require_review_evidence($assignmentid, $userid);
         }
     }
 }

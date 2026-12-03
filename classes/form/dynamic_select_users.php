@@ -16,6 +16,7 @@
 
 namespace local_taskflow\form;
 
+use local_taskflow\local\access\form_access;
 use local_taskflow\local\dashboardcache\dashboardcache;
 
 defined('MOODLE_INTERNAL') || die();
@@ -61,8 +62,10 @@ class dynamic_select_users extends dynamic_form {
      * @return void
      */
     protected function check_access_for_dynamic_submission(): void {
-        $context = $this->get_context_for_dynamic_submission();
-        // Which rule?
+        $userid = (int)($this->_ajaxformdata['userid'] ?? 0);
+        if (!empty($userid)) {
+            form_access::require_view_user($userid);
+        }
     }
 
     /**

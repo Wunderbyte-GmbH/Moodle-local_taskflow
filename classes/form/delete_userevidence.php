@@ -24,6 +24,7 @@
 
 namespace local_taskflow\form;
 
+use local_taskflow\local\access\form_access;
 use cache_helper;
 use context_system;
 use core_form\dynamic_form;
@@ -122,14 +123,32 @@ class delete_userevidence extends dynamic_form {
      * Check user has permission to submit the form.
      */
     private function can_delete(): bool {
-        // TODO: Implement permission check logic.
         global $DB;
-        $evidenceid = $this->_ajaxformdata['evidenceid'] ?? 0;
-        if (empty($evidenceid)) {
+        $evidenceid = (int)($this->_ajaxformdata['evidenceid'] ?? 0);
+        $userid = (int)($this->_ajaxformdata['userid'] ?? 0);
+        if (empty($evidenceid) || empty($userid)) {
             return false;
         }
-        // Check if the evidence exists.
-        return $DB->record_exists('local_taskflow_assgin_comp', ['competencyevidenceid' => $evidenceid]);
+        // The evidence must belong to the submitted user, otherwise the userid could be spoofed.
+        $record = $DB->get_record(
+            'local_taskflow_assgin_comp',
+            ['competencyevidenceid' => $evidenceid, 'userid' => $userid],
+            '*',
+            IGNORE_MULTIPLE
+        );
+        if (!$record) {
+            return false;
+        }
+        try {
+            form_access::require_act_on_assignment(
+                (int)$record->assignmentid,
+                $userid,
+                'local/taskflow:uploaduserevidence'
+            );
+        } catch (\moodle_exception $e) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -162,6 +181,13 @@ class delete_userevidence extends dynamic_form {
      * Check user has permission to submit the form.
      */
     protected function check_access_for_dynamic_submission(): void {
-        $this->can_delete();
+        if (!$this->can_delete()) {
+            throw new \required_capability_exception(
+                \context_system::instance(),
+                'local/taskflow:uploaduserevidence',
+                'nopermissions',
+                ''
+            );
+        }
     }
 }

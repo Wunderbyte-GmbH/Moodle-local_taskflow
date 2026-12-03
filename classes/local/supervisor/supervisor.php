@@ -250,6 +250,20 @@ class supervisor {
     }
 
     /**
+     * Whether $userid is a direct subordinate of $supervisorid (or of a supervisor $supervisorid deputises for).
+     *
+     * @param int $supervisorid
+     * @param int $userid
+     * @return bool
+     */
+    public static function is_subordinate(int $supervisorid, int $userid): bool {
+        if ($supervisorid <= 0 || $userid <= 0) {
+            return false;
+        }
+        return in_array($userid, self::get_visible_subordinate_ids($supervisorid), true);
+    }
+
+    /**
      * Returns user IDs visible to a supervisor/deputy in the same scope as assignment retrieval.
      *
      * @param int $userid
