@@ -82,6 +82,7 @@ class rulesdashboard implements renderable, templatable {
         $table->sort_default_order = SORT_DESC;
 
         $table->define_cache('local_taskflow', 'ruleslist');
+        $table->declare_access_by_capability('local/taskflow:viewrules', context_system::instance());
 
         $table->set_sql('*', '{local_taskflow_rules}', '1=1', []);
 

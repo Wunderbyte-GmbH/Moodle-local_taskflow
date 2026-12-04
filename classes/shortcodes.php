@@ -34,6 +34,7 @@ use local_taskflow\output\requestsdashboard;
 use local_taskflow\output\requestsdashboardhr;
 use local_taskflow\output\rulesdashboard;
 use local_taskflow\output\assignmentsdashboard\supervisorassignmentsprovider;
+use local_wunderbyte_table\wunderbyte_table;
 use mod_booking\form\dynamicdeputyselect;
 
 /**
@@ -60,6 +61,7 @@ class shortcodes {
         $provider = new myassignmentsprovider(0, $arguments);
 
         $renderinstance = new assignmentsdashboard($provider, 0, $arguments);
+        $renderinstance->table->declare_access_by_capability('local/taskflow:editassignment', context_system::instance());
         $renderinstance->get_assignmentsdashboard();
         $renderinstance->set_general_table_heading($args);
 
@@ -90,6 +92,16 @@ class shortcodes {
         $provider = new myassignmentsprovider($arguments['userid'], $arguments);
 
         $renderinstance = new assignmentsdashboard($provider, $arguments['userid'], $arguments);
+        if ((int)$arguments['userid'] === (int)$USER->id) {
+            // The own assignments are only reloaded by the user they belong to.
+            $renderinstance->table->declare_access_by_callback(
+                [self::class, 'own_table_access_callback'],
+                ['userid' => (int)$USER->id]
+            );
+        } else {
+            // The author of the shortcode chose to show the assignments of a fixed user to everybody who sees the page.
+            $renderinstance->table->declare_access_for_logged_in_users();
+        }
         $renderinstance->get_assignmentsdashboard();
         $renderinstance->set_my_table_heading($args);
         $renderinstance->set_my_table_information();
@@ -119,6 +131,13 @@ class shortcodes {
         $provider = new supervisorassignmentsprovider($USER->id, $arguments);
 
         $renderinstance = new assignmentsdashboard($provider, $USER->id, $arguments);
+        // The table lists the team of this supervisor: only they reload it, and only as long as they are supervisor.
+        $renderinstance->table->declare_access_by_callback(
+            [self::class, 'own_table_access_callback'],
+            ['userid' => (int)$USER->id],
+            context_system::instance(),
+            'local/taskflow:issupervisor'
+        );
         $renderinstance->get_supervisordashboard();
         $renderinstance->set_supervisor_table_heading($args);
 
@@ -143,6 +162,19 @@ class shortcodes {
         $renderer = $PAGE->get_renderer('local_taskflow');
         $output .= $renderer->render($renderinstance);
         return $output;
+    }
+
+    /**
+     * Access check of tables built for a single user, called by the table for the current user.
+     * The tables are cached and reloaded by their hash, so they have to do this check themselves.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args userid: the user the table was built for
+     * @return bool
+     */
+    public static function own_table_access_callback(wunderbyte_table $table, array $args): bool {
+        global $USER;
+        return !empty($args['userid']) && (int)$args['userid'] === (int)$USER->id;
     }
 
     /**
