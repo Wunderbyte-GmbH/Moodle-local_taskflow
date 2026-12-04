@@ -33,11 +33,11 @@
         <i class="fa fa-arrow-left me-2" aria-hidden="true"></i>
         <span class="text-decoration-underline">{{#str}} back, core {{/str}}</span>
     </a>
-    <h1 class="h2 mb-4">{{#str}} editassignment, local_taskflow {{/str}}</h1>
+    <h1 class="h2 mb-4">{{#pagetitle}}{{pagetitle}}{{/pagetitle}}{{^pagetitle}}{{#str}} editassignment, local_taskflow {{/str}}{{/pagetitle}}</h1>
 
   <!-- Assignment data -->
   <div class="card mb-4">
-    <div class="card-header bg-primary text-white">{{#str}} assignmentdata, local_taskflow {{/str}}</div>
+    <div class="card-header bg-primary text-white">{{#cardtitle}}{{cardtitle}}{{/cardtitle}}{{^cardtitle}}{{#str}} assignmentdata, local_taskflow {{/str}}{{/cardtitle}}</div>
     <div class="card-body">
       <dl class="row">
         {{#assignmentdata}}
