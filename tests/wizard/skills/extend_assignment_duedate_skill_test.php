@@ -337,4 +337,130 @@ final class extend_assignment_duedate_skill_test extends advanced_testcase {
         $this->assertSame('local_taskflow.extend_assignment_duedate', $identity['task_family']);
         $this->assertSame($this->assignmentid, $identity['target']['assignmentid']);
     }
+
+    /**
+     * The person and the name of the rule are the assignment: the card is about that person's assignment
+     * and only that due date moves.
+     */
+    public function test_person_and_rule_name_are_the_assignment(): void {
+        global $DB;
+
+        $colleague = $this->getDataGenerator()->create_user(['firstname' => 'Bert', 'lastname' => 'Beispiel']);
+        $this->generator->create_user_assignment((int)$colleague->id, $this->ruleid);
+        $colleagueassignment = $DB->get_record(
+            'local_taskflow_assignment',
+            ['userid' => $colleague->id, 'ruleid' => $this->ruleid],
+            'id, duedate',
+            MUST_EXIST
+        );
+        assignment::destroy_instance();
+
+        $expected = $this->duedate + 14 * DAYSECS;
+        $preflight = $this->preflight([
+            'userquery' => 'Anna Muster',
+            'rulequery' => 'data protection',
+            'extenddays' => 14,
+        ], (int)get_admin()->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $this->assertContains(extend_assignment_duedate_skill::ISSUE_CONFIRM_REQUIRED, $preflight->issuecodes);
+        $this->assertSame($this->assignmentid, $preflight->preparedinput['assignmentid']);
+        $this->assertSame($expected, $preflight->preparedinput['newduedate']);
+        $this->assertArrayNotHasKey('userquery', $preflight->preparedinput);
+        $this->assertArrayNotHasKey('rulequery', $preflight->preparedinput);
+
+        $descriptor = (new extend_assignment_duedate_skill())->describe_proposed_action($preflight->preparedinput);
+        $this->assertStringContainsString('Anna Muster', $descriptor['title']);
+
+        $result = $this->execute($preflight->preparedinput, (int)get_admin()->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $this->assertSame(
+            $expected,
+            (int)$DB->get_field('local_taskflow_assignment', 'duedate', ['id' => $this->assignmentid])
+        );
+        $this->assertSame(
+            (int)$colleagueassignment->duedate,
+            (int)$DB->get_field('local_taskflow_assignment', 'duedate', ['id' => $colleagueassignment->id])
+        );
+    }
+
+    /**
+     * A rule without a person names nobody's assignment: the skill asks whose due date is meant and prepares
+     * no change, also when the acting user has an assignment of that rule.
+     */
+    public function test_a_rule_without_a_person_asks_for_the_person(): void {
+        $this->generator->create_user_assignment((int)get_admin()->id, $this->ruleid);
+        assignment::destroy_instance();
+
+        $preflight = $this->preflight(['rulequery' => 'Data protection', 'extenddays' => 14], (int)get_admin()->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame([extend_assignment_duedate_skill::ISSUE_PERSON_REQUIRED], $preflight->issuecodes);
+        $this->assertSame('userquery', $preflight->issues[0]['field']);
+        $this->assertStringContainsString('Data protection', (string)$preflight->issues[0]['message']);
+    }
+
+    /**
+     * A person who is not found, or a rule the person has no assignment of, is a question and no change.
+     */
+    public function test_an_unknown_person_or_rule_is_a_question(): void {
+        $preflight = $this->preflight([
+            'userquery' => 'Nobody Nowhere',
+            'rulequery' => 'Data protection',
+            'extenddays' => 14,
+        ], (int)get_admin()->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertContains(taskflow_skill_base::ISSUE_USER_NOT_FOUND, $preflight->issuecodes);
+
+        $this->generator->create_rule(['name' => 'Fire safety']);
+        $preflight = $this->preflight([
+            'userquery' => 'Anna Muster',
+            'rulequery' => 'Fire safety',
+            'extenddays' => 14,
+        ], (int)get_admin()->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertContains(taskflow_skill_base::ISSUE_ASSIGNMENT_NOT_FOUND, $preflight->issuecodes);
+    }
+
+    /**
+     * A day and a month without a year ("31.1.") is the next such day, not a date nobody can read.
+     */
+    public function test_a_date_without_a_year_is_the_next_such_day(): void {
+        $day = strtotime('+40 days');
+        $preflight = $this->preflight([
+            'assignmentid' => $this->assignmentid,
+            'newduedate' => date('j.n.', $day),
+        ], (int)get_admin()->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $this->assertSame(strtotime(date('Y-m-d', $day)), $preflight->preparedinput['newduedate']);
+
+        // A day that has passed this year lies in the next one.
+        $past = strtotime('-40 days');
+        $preflight = $this->preflight([
+            'assignmentid' => $this->assignmentid,
+            'newduedate' => date('d.m', $past),
+        ], (int)get_admin()->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $this->assertSame(
+            mktime(0, 0, 0, (int)date('n', $past), (int)date('j', $past), (int)date('Y', $past) + 1),
+            $preflight->preparedinput['newduedate']
+        );
+    }
+
+    /**
+     * The contract shown to the planner: no field is required alone, one reference to the assignment is.
+     */
+    public function test_the_contract_takes_the_person_and_the_rule(): void {
+        $schema = (new extend_assignment_duedate_skill())->get_schema();
+        $this->assertSame([], $schema['required']);
+        foreach (['assignmentid', 'userid', 'userquery', 'ruleid', 'rulequery'] as $field) {
+            $this->assertArrayHasKey($field, $schema['properties']);
+        }
+        $this->assertSame(
+            [['assignmentid', 'ruleid', 'rulequery', 'userid', 'userquery']],
+            $schema['prompt_meta']['required_groups']
+        );
+
+        $preflight = $this->preflight(['extenddays' => 14], (int)get_admin()->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertContains('VALIDATION_ERROR', $preflight->issuecodes);
+    }
 }

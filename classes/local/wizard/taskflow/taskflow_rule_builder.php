@@ -74,8 +74,15 @@ class taskflow_rule_builder {
     public const ISSUE_TARGET_NOT_FOUND = 'TASKFLOW_TARGET_NOT_FOUND';
     /** Issue code: a referenced message template does not exist. */
     public const ISSUE_MESSAGE_NOT_FOUND = 'TASKFLOW_MESSAGE_NOT_FOUND';
-    /** Issue code: the organisational unit does not exist. */
+    /** Issue code: the organisational unit does not exist, or no unit carries the name given. */
     public const ISSUE_UNIT_NOT_FOUND = 'TASKFLOW_UNIT_NOT_FOUND';
+    /** Issue code: several organisational units carry the name given. */
+    public const ISSUE_UNIT_AMBIGUOUS = 'TASKFLOW_UNIT_AMBIGUOUS';
+    /** Issue code: several targets carry the title given. */
+    public const ISSUE_TARGET_AMBIGUOUS = 'TASKFLOW_TARGET_AMBIGUOUS';
+
+    /** Number of candidates a question lists at most. */
+    public const MAX_CANDIDATES = 12;
 
     /** Maximum number of unit members evaluated in the affected-users dry run. */
     public const DRYRUN_MEMBER_CAP = 500;
@@ -820,6 +827,20 @@ class taskflow_rule_builder {
             }
         }
 
+        // The unit by its name (Praxissuite T5-a: "alle im vertrieb müssen ..." - no user knows a unit id). One
+        // match is the unit; several are listed and asked for, none lists the units that exist. Never guessed.
+        $unitasked = false;
+        $unitquery = trim((string)($input['unitquery'] ?? ''));
+        if ($unitquery !== '' && (int)(taskflow_input_normalizer::to_int($input['unitid'] ?? null) ?? 0) <= 0) {
+            $candidates = $this->unit_candidates($unitquery, $units);
+            if (count($candidates) === 1) {
+                $rule['unitid'] = (int)array_key_first($candidates);
+            } else {
+                $issues[] = $this->unit_query_issue($unitquery, $candidates, $units);
+                $unitasked = true;
+            }
+        }
+
         if (array_key_exists('userid', $input)) {
             $userid = (int)(taskflow_input_normalizer::to_int($input['userid']) ?? 0);
             if ($userid > 0 && !$DB->record_exists('user', ['id' => $userid, 'deleted' => 0])) {
@@ -841,10 +862,60 @@ class taskflow_rule_builder {
             }
         } else {
             $rule['userid'] = 0;
-            if ((int)$rule['unitid'] <= 0) {
+            if ((int)$rule['unitid'] <= 0 && !$unitasked) {
                 $issues[] = $this->missing_issue('unitid');
             }
         }
+    }
+
+    /**
+     * Units a name stands for: a bare number is the unit id, anything else is matched by taskflow_unit_resolver
+     * (an exact own name wins alone, else every unit whose name contains the query).
+     *
+     * @param string $query
+     * @param array $units id => name, as the rule form offers them.
+     * @return array<int,string> id => name.
+     */
+    private function unit_candidates(string $query, array $units): array {
+        if (ctype_digit($query)) {
+            return array_key_exists((int)$query, $units) ? [(int)$query => (string)$units[(int)$query]] : [];
+        }
+        $candidates = [];
+        foreach ((new taskflow_unit_resolver())->candidates($query) as $unitid => $name) {
+            if (array_key_exists((int)$unitid, $units)) {
+                $candidates[(int)$unitid] = (string)$name;
+            }
+        }
+        return $candidates;
+    }
+
+    /**
+     * Issue for a unit name that is not exactly one unit: several (listed) or none (the existing units listed).
+     *
+     * @param string $query
+     * @param array $candidates id => name.
+     * @param array $units id => name.
+     * @return array<string,mixed>
+     */
+    private function unit_query_issue(string $query, array $candidates, array $units): array {
+        $ambiguous = count($candidates) > 1;
+        $offered = array_slice($ambiguous ? $candidates : $units, 0, self::MAX_CANDIDATES, true);
+        $labels = [];
+        $choices = [];
+        foreach ($offered as $unitid => $name) {
+            $labels[] = $name . ' (#' . (int)$unitid . ')';
+            $choices[] = ['id' => (int)$unitid, 'unitid' => (int)$unitid, 'name' => (string)$name];
+        }
+        return [
+            'code' => $ambiguous ? self::ISSUE_UNIT_AMBIGUOUS : self::ISSUE_UNIT_NOT_FOUND,
+            'severity' => 'needs_clarification',
+            'field' => 'unitquery',
+            'message' => $this->str($ambiguous ? 'agent_rule_unit_ambiguous' : 'agent_rule_unit_query_notfound', (object)[
+                'query' => $query,
+                'candidates' => $this->join($labels),
+            ]),
+            'candidates' => $choices,
+        ];
     }
 
     /**
@@ -874,16 +945,19 @@ class taskflow_rule_builder {
             }
         }
         if (array_key_exists('fixeddate', $input)) {
+            $dateissues = count($issues);
             $timestamp = $this->to_timestamp($input['fixeddate'], 'fixeddate', $issues);
             if ($timestamp !== null) {
                 $rule['fixeddate'] = $timestamp;
             }
+            $dateasked = count($issues) > $dateissues;
         }
 
         if ((string)$rule['duedatetype'] === self::DUEDATE_DURATION && (int)$rule['duration'] <= 0) {
             $issues[] = $this->missing_issue('duration');
         }
-        if ((string)$rule['duedatetype'] === self::DUEDATE_FIXEDDATE && (int)$rule['fixeddate'] <= 0) {
+        // A date that could not be read is asked for once, not also reported as a missing field "fixeddate".
+        if ((string)$rule['duedatetype'] === self::DUEDATE_FIXEDDATE && (int)$rule['fixeddate'] <= 0 && empty($dateasked)) {
             $issues[] = $this->missing_issue('fixeddate');
         }
     }
@@ -995,11 +1069,28 @@ class taskflow_rule_builder {
         foreach ($rows as $index => $raw) {
             $raw = (array)$raw;
             $type = trim((string)($raw['targettype'] ?? ''));
+            $targetid = (int)(taskflow_input_normalizer::to_int($raw['targetid'] ?? null) ?? 0);
+            $query = trim((string)($raw['targetquery'] ?? ''));
+            if ($targetid <= 0 && $query !== '' && ($type === '' || in_array($type, $types, true))) {
+                // The target by its title (Praxissuite T5-a: the planner wrote targetquery by itself, the skill
+                // answered "target with id 0 does not exist"). One match is the target, with its type; several
+                // are listed and asked for. A type that holds no such title does not hide a match of another
+                // type: the card names type and title before anything is written.
+                $candidates = $type === '' ? [] : $this->target_candidates([$type], $query);
+                if (empty($candidates)) {
+                    $candidates = $this->target_candidates($types, $query);
+                }
+                if (count($candidates) !== 1) {
+                    $issues[] = $this->target_query_issue($field . '[' . $index . '].targetquery', $query, $candidates);
+                    continue;
+                }
+                $type = (string)$candidates[0]['targettype'];
+                $targetid = (int)$candidates[0]['targetid'];
+            }
             if (!in_array($type, $types, true)) {
                 $issues[] = $this->invalid_issue($field . '[' . $index . '].targettype', $type, $types);
                 continue;
             }
-            $targetid = (int)(taskflow_input_normalizer::to_int($raw['targetid'] ?? null) ?? 0);
             if ($targetid <= 0 || self::target_name($type, $targetid) === '') {
                 $issues[] = [
                     'code' => self::ISSUE_TARGET_NOT_FOUND,
@@ -1016,6 +1107,168 @@ class taskflow_rule_builder {
             ];
         }
         return $targets;
+    }
+
+    /**
+     * Targets of the given types the query names: those whose title contains the query, and when there is none,
+     * those whose whole title stands inside the query (see targets_named_inside()).
+     *
+     * @param string[] $types Target type keys.
+     * @param string $query
+     * @return array<int,array{targettype:string,targetid:int,name:string}>
+     */
+    private function target_candidates(array $types, string $query): array {
+        $candidates = $this->targets_containing($types, $query);
+        return empty($candidates) ? $this->targets_named_inside($types, $query) : $candidates;
+    }
+
+    /**
+     * Table, title columns and extra condition per target type.
+     *
+     * @return array<string,array{0:string,1:string[],2:string}>
+     */
+    private static function target_sources(): array {
+        return [
+            'moodlecourse' => ['course', ['fullname', 'shortname'], 'id <> ' . (int)SITEID],
+            'bookingoption' => ['booking_options', ['text'], ''],
+            'competency' => ['competency', ['shortname'], ''],
+        ];
+    }
+
+    /**
+     * Targets whose WHOLE title stands inside the query: "schulung zeitmanagement für den vertrieb" names the
+     * option "Zeitmanagement für den Vertrieb" (run t58, T5-a rep 2: the planner hands the user's words through,
+     * with the word for the kind of thing in front). Only the main title column, titles of four characters and
+     * more; of several titles the longest is the one named, two of that length are both returned.
+     *
+     * @param string[] $types Target type keys.
+     * @param string $query
+     * @return array<int,array{targettype:string,targetid:int,name:string}>
+     */
+    private function targets_named_inside(array $types, string $query): array {
+        global $DB;
+
+        $needle = \core_text::strtolower($query);
+        $found = [];
+        $longest = 0;
+        foreach ($types as $type) {
+            $source = self::target_sources()[$type] ?? null;
+            if ($source === null || !$DB->get_manager()->table_exists($source[0])) {
+                continue;
+            }
+            [$table, $fields, $where] = $source;
+            $column = $fields[0];
+            $select = $DB->sql_position('LOWER(' . $column . ')', ':query') . ' > 0 AND ' . $DB->sql_length($column) . ' >= 4'
+                . ($where === '' ? '' : ' AND ' . $where);
+            $rows = $DB->get_records_select($table, $select, ['query' => $needle], 'id ASC', 'id, ' . $column, 0, 50);
+            foreach ($rows as $row) {
+                $name = self::target_name($type, (int)$row->id);
+                if ($name === '') {
+                    continue;
+                }
+                $length = \core_text::strlen(trim((string)$row->{$column}));
+                $longest = max($longest, $length);
+                $found[] = [$length, ['targettype' => $type, 'targetid' => (int)$row->id, 'name' => $name]];
+            }
+        }
+        $candidates = [];
+        foreach ($found as [$length, $candidate]) {
+            if ($length === $longest) {
+                $candidates[] = $candidate;
+            }
+        }
+        return $candidates;
+    }
+
+    /**
+     * Targets of the given types whose title contains the query (case-insensitive). A title that equals the query
+     * wins alone.
+     *
+     * @param string[] $types Target type keys.
+     * @param string $query
+     * @return array<int,array{targettype:string,targetid:int,name:string}>
+     */
+    private function targets_containing(array $types, string $query): array {
+        global $DB;
+
+        $sources = self::target_sources();
+        $needle = \core_text::strtolower($query);
+        $candidates = [];
+        $exact = [];
+        foreach ($types as $type) {
+            if (!isset($sources[$type])) {
+                continue;
+            }
+            [$table, $fields, $where] = $sources[$type];
+            if (!$DB->get_manager()->table_exists($table)) {
+                continue;
+            }
+            $likes = [];
+            $params = [];
+            foreach ($fields as $index => $column) {
+                $likes[] = $DB->sql_like($column, ':q' . $index, false, false);
+                $params['q' . $index] = '%' . $DB->sql_like_escape($query) . '%';
+            }
+            $select = '(' . implode(' OR ', $likes) . ')' . ($where === '' ? '' : ' AND ' . $where);
+            $rows = $DB->get_records_select(
+                $table,
+                $select,
+                $params,
+                'id ASC',
+                'id, ' . implode(', ', $fields),
+                0,
+                self::MAX_CANDIDATES + 1
+            );
+            foreach ($rows as $row) {
+                $name = self::target_name($type, (int)$row->id);
+                if ($name === '') {
+                    continue;
+                }
+                $candidate = ['targettype' => $type, 'targetid' => (int)$row->id, 'name' => $name];
+                $candidates[] = $candidate;
+                foreach ($fields as $column) {
+                    if (\core_text::strtolower(trim((string)$row->{$column})) === $needle) {
+                        $exact[] = $candidate;
+                        break;
+                    }
+                }
+            }
+        }
+        return count($exact) === 1 ? $exact : $candidates;
+    }
+
+    /**
+     * Issue for a target title that is not exactly one target: several (listed) or none.
+     *
+     * @param string $field
+     * @param string $query
+     * @param array $candidates Result of target_candidates().
+     * @return array<string,mixed>
+     */
+    private function target_query_issue(string $field, string $query, array $candidates): array {
+        if (empty($candidates)) {
+            return [
+                'code' => self::ISSUE_TARGET_NOT_FOUND,
+                'severity' => 'needs_clarification',
+                'field' => $field,
+                'message' => $this->str('agent_rule_target_query_notfound', $query),
+            ];
+        }
+        $candidates = array_slice($candidates, 0, self::MAX_CANDIDATES);
+        $labels = [];
+        foreach ($candidates as $candidate) {
+            $labels[] = $candidate['name'] . ' (' . $this->str($candidate['targettype']) . ', #' . $candidate['targetid'] . ')';
+        }
+        return [
+            'code' => self::ISSUE_TARGET_AMBIGUOUS,
+            'severity' => 'needs_clarification',
+            'field' => $field,
+            'message' => $this->str('agent_rule_target_ambiguous', (object)[
+                'query' => $query,
+                'candidates' => $this->join($labels),
+            ]),
+            'candidates' => $candidates,
+        ];
     }
 
     /**
@@ -1036,6 +1289,31 @@ class taskflow_rule_builder {
         if (array_key_exists('addmessageids', $input)) {
             $added = taskflow_input_normalizer::to_list($input['addmessageids']) ?? [];
             $ids = array_merge($ids, array_map('intval', (array)$added));
+        }
+        // Templates by their name (Praxissuite T5-a: "erinnerung eine woche vorher" - no user knows a template id).
+        // One match is attached; a name several or no templates carry is asked for with the templates listed.
+        foreach ((array)(taskflow_input_normalizer::to_list($input['messagequeries'] ?? null) ?? []) as $messagequery) {
+            // An item instead of a plain name (runs t60 and t62): the id of a listed template, or the name inside.
+            if (is_array($messagequery)) {
+                $ids = array_filter(
+                    array_intersect_key($messagequery, ['id' => 1, 'messageid' => 1]),
+                    static fn($value): bool => is_scalar($value) && ctype_digit((string)$value)
+                );
+                $names = array_filter($messagequery, static fn($value): bool => is_string($value) && trim($value) !== '');
+                $messagequery = $ids ? (string)reset($ids) : (string)(reset($names) ?: '');
+            }
+            $messagequery = trim((string)$messagequery);
+            if ($messagequery === '') {
+                continue;
+            }
+            // The resolver reads a bare number as the id of a template, as the list in its question names them.
+            $resolution = taskflow_message_resolver::resolve(['messagequery' => $messagequery]);
+            $issue = taskflow_message_resolver::issue($resolution, 'messagequeries', $this->lang);
+            if ($issue !== null) {
+                $issues[] = $issue;
+                continue;
+            }
+            $ids[] = (int)$resolution['messageid'];
         }
         if (array_key_exists('removemessageids', $input)) {
             $remove = array_map('intval', (array)(taskflow_input_normalizer::to_list($input['removemessageids']) ?? []));
@@ -1127,11 +1405,8 @@ class taskflow_rule_builder {
      * @return int|null
      */
     private function to_timestamp($value, string $field, array &$issues): ?int {
-        if (is_int($value) || (is_string($value) && preg_match('/^\d+$/', trim($value)))) {
-            return (int)$value;
-        }
-        $parsed = is_string($value) ? strtotime(trim($value)) : false;
-        if ($parsed === false) {
+        $parsed = taskflow_input_normalizer::to_timestamp($value);
+        if ($parsed === null) {
             $issues[] = [
                 'code' => self::ISSUE_INVALID_VALUE,
                 'severity' => 'needs_clarification',

@@ -387,6 +387,301 @@ final class create_rule_skill_test extends advanced_testcase {
     }
 
     /**
+     * The unit by its name: one match is the unit of the rule.
+     */
+    public function test_unit_by_name(): void {
+        global $DB, $USER;
+
+        $skill = new create_rule_skill();
+        $input = $this->valid_input(['unitquery' => 'administration']);
+        unset($input['unitid']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $this->assertContains(create_rule_skill::ISSUE_CONFIRM_REQUIRED, $preflight->issuecodes);
+
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $this->assertSame(
+            $this->unitid,
+            (int)$DB->get_field('local_taskflow_rules', 'unitid', ['id' => (int)$result['resultid']], MUST_EXIST)
+        );
+    }
+
+    /**
+     * A unit name several units carry is a question that lists them; the exact name of one of them is that unit.
+     */
+    public function test_unit_name_of_several_units_is_a_question(): void {
+        global $USER;
+
+        $sales = (int)unit::create_unit((object)['name' => 'Sales'])->get_id();
+        unit::create_unit((object)['name' => 'Sales field staff']);
+
+        $skill = new create_rule_skill();
+        $input = $this->valid_input(['unitquery' => 'sales']);
+        unset($input['unitid']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $proposal = $skill->describe_proposed_action($preflight->preparedinput);
+        $rows = array_column($proposal['rows'], 'value', 'label');
+        $this->assertSame('Sales', $rows[get_string('agent_rule_row_targetgroup', 'local_taskflow')]);
+
+        $input = $this->valid_input(['unitquery' => 'sal']);
+        unset($input['unitid']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame([taskflow_rule_builder::ISSUE_UNIT_AMBIGUOUS], $preflight->issuecodes);
+        $this->assertSame('unitquery', $preflight->issues[0]['field']);
+        $this->assertStringContainsString('Sales field staff', (string)$preflight->issues[0]['message']);
+        $this->assertContains($sales, array_column($preflight->issues[0]['candidates'], 'unitid'));
+
+        $input = $this->valid_input(['unitquery' => 'Logistics']);
+        unset($input['unitid']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame([taskflow_rule_builder::ISSUE_UNIT_NOT_FOUND], $preflight->issuecodes);
+        $this->assertStringContainsString('Administration', (string)$preflight->issues[0]['message']);
+    }
+
+    /**
+     * A target by its title, with or without its type: one match is the target.
+     */
+    public function test_target_by_title(): void {
+        global $DB, $USER;
+
+        $skill = new create_rule_skill();
+        $cases = [
+            [['targettype' => 'moodlecourse', 'targetquery' => 'data protection course']],
+            [['targetquery' => 'Data protection']],
+        ];
+        foreach ($cases as $targets) {
+            $preflight = $skill->preflight($this->valid_input(['targets' => $targets]), $this->contextid, (int)$USER->id);
+            $this->assertSame('soft_block', $preflight->status);
+            $proposal = $skill->describe_proposed_action($preflight->preparedinput);
+            $rows = array_column($proposal['rows'], 'value', 'label');
+            $this->assertStringContainsString(
+                'Data protection course',
+                $rows[get_string('agent_rule_row_targets', 'local_taskflow')]
+            );
+        }
+
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $rulejson = $DB->get_field('local_taskflow_rules', 'rulejson', ['id' => (int)$result['resultid']], MUST_EXIST);
+        $document = json_decode($rulejson, true)['rulejson']['rule'];
+        $this->assertCount(1, $document['actions'][0]['targets']);
+        $this->assertSame('moodlecourse', $document['actions'][0]['targets'][0]['targettype']);
+        $this->assertSame($this->courseid, (int)$document['actions'][0]['targets'][0]['targetid']);
+    }
+
+    /**
+     * A title several targets carry is a question that lists them, a title nothing carries says so.
+     */
+    public function test_target_title_without_one_match_is_a_question(): void {
+        global $USER;
+
+        $this->getDataGenerator()->create_course(['fullname' => 'Data protection refresher']);
+        $skill = new create_rule_skill();
+
+        $preflight = $skill->preflight(
+            $this->valid_input(['targets' => [['targetquery' => 'data protection']]]),
+            $this->contextid,
+            (int)$USER->id
+        );
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame([taskflow_rule_builder::ISSUE_TARGET_AMBIGUOUS], $preflight->issuecodes);
+        $this->assertSame('targets[0].targetquery', $preflight->issues[0]['field']);
+        $this->assertStringContainsString('Data protection refresher', (string)$preflight->issues[0]['message']);
+        $this->assertCount(2, $preflight->issues[0]['candidates']);
+
+        $preflight = $skill->preflight(
+            $this->valid_input(['targets' => [['targettype' => 'moodlecourse', 'targetquery' => 'Fire safety']]]),
+            $this->contextid,
+            (int)$USER->id
+        );
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame([taskflow_rule_builder::ISSUE_TARGET_NOT_FOUND], $preflight->issuecodes);
+        $this->assertStringContainsString('Fire safety', (string)$preflight->issues[0]['message']);
+    }
+
+    /**
+     * A fixed date as a day and a month without a year ("31.3.") is the next such day.
+     */
+    public function test_fixed_date_without_a_year_is_the_next_such_day(): void {
+        global $DB, $USER;
+
+        $day = strtotime('+40 days');
+        $skill = new create_rule_skill();
+        $input = $this->valid_input([
+            'duedatetype' => taskflow_rule_builder::DUEDATE_FIXEDDATE,
+            'fixeddate' => date('j.n.', $day),
+        ]);
+        unset($input['duration']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('soft_block', $preflight->status);
+
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $rulejson = $DB->get_field('local_taskflow_rules', 'rulejson', ['id' => (int)$result['resultid']], MUST_EXIST);
+        $document = json_decode($rulejson, true)['rulejson']['rule'];
+        $this->assertSame('fixeddate', $document['duedatetype']);
+        $this->assertSame(strtotime(date('Y-m-d', $day)), (int)$document['fixeddate']);
+    }
+
+    /**
+     * A target whose whole title stands inside the user's words is that target, whatever type was guessed.
+     */
+    public function test_target_title_inside_the_words_of_the_user(): void {
+        global $USER;
+
+        $this->getDataGenerator()->create_course(['fullname' => 'Data protection']);
+        $skill = new create_rule_skill();
+        $targets = [['targettype' => 'competency', 'targetquery' => 'the training Data Protection Course']];
+        $preflight = $skill->preflight($this->valid_input(['targets' => $targets]), $this->contextid, (int)$USER->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $proposal = $skill->describe_proposed_action($preflight->preparedinput);
+        $rows = array_column($proposal['rows'], 'value', 'label');
+        $this->assertStringContainsString(
+            'Data protection course',
+            $rows[get_string('agent_rule_row_targets', 'local_taskflow')]
+        );
+    }
+
+    /**
+     * A message template by its name is attached; a name no template carries is a question listing the templates.
+     */
+    public function test_message_template_by_name(): void {
+        global $DB, $USER;
+
+        $skill = new create_rule_skill();
+        $input = $this->valid_input(['messagequeries' => ['reminder 7d']]);
+        unset($input['messageids']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $rulejson = $DB->get_field('local_taskflow_rules', 'rulejson', ['id' => (int)$result['resultid']], MUST_EXIST);
+        $document = json_decode($rulejson, true)['rulejson']['rule'];
+        $this->assertSame(
+            [$this->messageid],
+            array_map('intval', array_column($document['actions'][0]['messages'], 'messageid'))
+        );
+
+        $input = $this->valid_input(['name' => 'Second rule', 'messagequeries' => ['a reminder one week before']]);
+        unset($input['messageids']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame('messagequeries', $preflight->issues[0]['field']);
+        $this->assertStringContainsString('Reminder 7d', (string)$preflight->issues[0]['message']);
+        $this->assertContains($this->messageid, array_column($preflight->issues[0]['candidates'], 'id'));
+    }
+
+    /**
+     * A template the model hands over as an item with a name (the shape of a target) is read like a plain name
+     * (Praxissuite run t60, thread 17453: the question said that no template fits "Array").
+     *
+     * @covers \local_taskflow\local\wizard\taskflow\taskflow_rule_builder
+     */
+    public function test_message_template_given_as_an_item(): void {
+        global $DB, $USER;
+
+        $skill = new create_rule_skill();
+        $input = $this->valid_input(['messagequeries' => [['targetquery' => 'reminder 7d']]]);
+        unset($input['messageids']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('soft_block', $preflight->status);
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $rulejson = $DB->get_field('local_taskflow_rules', 'rulejson', ['id' => (int)$result['resultid']], MUST_EXIST);
+        $document = json_decode($rulejson, true)['rulejson']['rule'];
+        $this->assertSame(
+            [$this->messageid],
+            array_map('intval', array_column($document['actions'][0]['messages'], 'messageid'))
+        );
+
+        $input = $this->valid_input([
+            'name' => 'Second rule',
+            'messagequeries' => [['targetquery' => 'a reminder one week before']],
+        ]);
+        unset($input['messageids']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame('messagequeries', $preflight->issues[0]['field']);
+        $this->assertStringContainsString('a reminder one week before', (string)$preflight->issues[0]['message']);
+        $this->assertStringNotContainsString('Array', (string)$preflight->issues[0]['message']);
+
+        // The id of a listed template, as an item or as a bare number (run t62, thread 17487: [{"id": 1}] was dropped
+        // and the rule was created without its reminder).
+        $cases = [
+            'Third rule' => [['id' => $this->messageid]],
+            'Fourth rule' => [$this->messageid],
+            'Fifth rule' => [(string)$this->messageid],
+        ];
+        foreach ($cases as $name => $messagequeries) {
+            $input = $this->valid_input(['name' => $name, 'messagequeries' => $messagequeries]);
+            unset($input['messageids']);
+            $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+            $this->assertSame('soft_block', $preflight->status, $name);
+            $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+            $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status'], $name);
+            $rulejson = $DB->get_field('local_taskflow_rules', 'rulejson', ['id' => (int)$result['resultid']], MUST_EXIST);
+            $document = json_decode($rulejson, true)['rulejson']['rule'];
+            $this->assertSame(
+                [$this->messageid],
+                array_map('intval', array_column($document['actions'][0]['messages'], 'messageid')),
+                $name
+            );
+        }
+    }
+
+    /**
+     * A rule created with its message template tells the engine that a planned "create a reminder" step is done
+     * (Praxissuite T5-a: the selector plans the reminder as a second step and a booking rule nobody asked for is
+     * created from it). A rule without a template reports nothing.
+     *
+     * @covers \local_taskflow\local\wizard\taskflow\skills\create_rule_skill
+     */
+    public function test_rule_with_a_template_settles_the_planned_reminder_step(): void {
+        global $USER;
+
+        $skill = new create_rule_skill();
+        $input = $this->valid_input(['messagequeries' => ['reminder 7d']]);
+        unset($input['messageids']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $patterns = (array)($result['settles_planned_steps'] ?? []);
+        $this->assertNotEmpty($patterns);
+        $matches = static function (string $intent) use ($patterns): bool {
+            foreach ($patterns as $pattern) {
+                if (preg_match($pattern, $intent) === 1) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        // The intents the selector wrote in the runs t58, t60 and t62.
+        $this->assertTrue($matches('create a reminder rule'));
+        $this->assertTrue($matches('create a booking rule for the reminder'));
+        $this->assertTrue($matches('create_message_template'));
+        $this->assertTrue($matches('local_taskflow.create_message_template'));
+        $this->assertTrue($matches('create a message template for the reminder'));
+        $this->assertTrue($matches('Erinnerung eine Woche vorher einrichten'));
+        // Other steps stay planned.
+        $this->assertFalse($matches('send a reminder to Jonas Fischer now'));
+        $this->assertFalse($matches('update_message_template'));
+        $this->assertFalse($matches('create a course for the sales team'));
+        $this->assertFalse($matches('create a second rule for the administration'));
+        $this->assertFalse($matches('extend the due date of Jonas Fischer'));
+
+        $input = $this->valid_input(['name' => 'Rule without a template']);
+        unset($input['messageids']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $this->assertEmpty($result['settles_planned_steps'] ?? []);
+    }
+
+    /**
      * Number of queued update_rule adhoc tasks naming this rule.
      *
      * @param int $ruleid

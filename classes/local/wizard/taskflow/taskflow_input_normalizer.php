@@ -48,7 +48,7 @@ class taskflow_input_normalizer implements skill_input_normalizer_interface {
     /** @var string[] Fields that are always lists. */
     public const LIST_FIELDS = [
         'status', 'assignmentids', 'messageids', 'addmessageids', 'removemessageids', 'addtargets',
-        'removetargetids', 'filters', 'targets', 'override',
+        'removetargetids', 'filters', 'targets', 'override', 'messagequeries',
     ];
 
     /**
@@ -128,6 +128,51 @@ class taskflow_input_normalizer implements skill_input_normalizer_interface {
             return (int)trim($value);
         }
         return null;
+    }
+
+    /**
+     * Unix timestamp of a date as a user or a planner writes it; null when it cannot be read.
+     *
+     * A number is the timestamp. A day and a month without a year ("31.1.", "31.01") is the next such day, today
+     * included: strtotime() reads that form as a time of today ("17.1." = 17:01) or not at all, and the planner
+     * hands the user's own words through. Everything else is what strtotime() reads.
+     *
+     * @param mixed $value
+     * @param int|null $now Reference time (default: now).
+     * @return int|null
+     */
+    public static function to_timestamp($value, ?int $now = null): ?int {
+        if (is_int($value)) {
+            return $value;
+        }
+        if (!is_string($value)) {
+            return null;
+        }
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        if (preg_match('/^\d+$/', $value)) {
+            return (int)$value;
+        }
+        if (preg_match('/^(\d{1,2})\.\s?(\d{1,2})\.?$/', $value, $matches)) {
+            $now = $now ?? time();
+            $day = (int)$matches[1];
+            $month = (int)$matches[2];
+            $today = mktime(0, 0, 0, (int)date('n', $now), (int)date('j', $now), (int)date('Y', $now));
+            foreach ([(int)date('Y', $now), (int)date('Y', $now) + 1] as $year) {
+                if (!checkdate($month, $day, $year)) {
+                    continue;
+                }
+                $timestamp = mktime(0, 0, 0, $month, $day, $year);
+                if ($timestamp >= $today) {
+                    return $timestamp;
+                }
+            }
+            return null;
+        }
+        $timestamp = strtotime($value);
+        return $timestamp === false ? null : (int)$timestamp;
     }
 
     /**

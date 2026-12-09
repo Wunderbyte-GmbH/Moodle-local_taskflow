@@ -69,6 +69,9 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
     /** Issue code: the decision value is unknown. */
     public const ISSUE_DECISION_UNKNOWN = 'TASKFLOW_DECISION_UNKNOWN';
 
+    /** Issue code: a rule is named, the person whose due date is meant is not. */
+    public const ISSUE_PERSON_REQUIRED = 'TASKFLOW_DUEDATE_PERSON_REQUIRED';
+
     /** Issue code: the due date change awaits the user's confirmation. */
     public const ISSUE_CONFIRM_REQUIRED = 'TASKFLOW_DUEDATE_CHANGE_CONFIRM_REQUIRED';
 
@@ -100,23 +103,46 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
         return [
             'version' => 1,
             'description' => 'Move the due date of one taskflow assignment, or decide on an extension request '
-                . '(grant or deny). Writes a history entry and, where the adapter uses the prolonged state, '
-                . 'sets the assignment to prolonged.',
+                . '(grant or deny). The assignment is named by the person and the rule, or by its id. Writes a history '
+                . 'entry and, where the adapter uses the prolonged state, sets the assignment to prolonged.',
             'readonly' => $this->is_read_only(),
             'example_utterances' => [
                 'Extend assignment 4711 by 14 days',
                 'Move the due date of assignment 4711 to 2026-10-31',
+                'Anna Muster needs more time for the fire safety training, extend her due date until 31 January',
                 'Deny the extension request for assignment 4711',
             ],
             'properties' => [
                 'assignmentid' => [
                     'type' => 'integer',
-                    'description' => 'Id of the assignment (find it with local_taskflow.search_assignments).',
-                    'required' => true,
+                    'description' => 'Id of the assignment when known; otherwise give userquery and rulequery.',
+                    'required' => false,
+                ],
+                'userid' => [
+                    'type' => 'integer',
+                    'description' => 'Id of the person whose due date moves, when known; otherwise give userquery.',
+                    'required' => false,
+                ],
+                'userquery' => [
+                    'type' => 'string',
+                    'description' => 'Person whose due date moves, by name, e-mail or username. Without a rule their '
+                        . 'assignments are offered as choices.',
+                    'required' => false,
+                ],
+                'ruleid' => [
+                    'type' => 'integer',
+                    'description' => 'Id of the rule when known; otherwise give rulequery.',
+                    'required' => false,
+                ],
+                'rulequery' => [
+                    'type' => 'string',
+                    'description' => 'Rule NAME (or part of it) the assignment belongs to, in the user\'s words; not a '
+                        . 'status, not an assignment number.',
+                    'required' => false,
                 ],
                 'newduedate' => [
                     'type' => 'string',
-                    'description' => 'New due date as ISO 8601 date/time or Unix timestamp. '
+                    'description' => 'New due date: the date as the user wrote it ("31.1.", "31.01.2027") or ISO 8601. '
                         . 'Mutually exclusive with extenddays.',
                     'required' => false,
                 ],
@@ -137,7 +163,7 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
                     'required' => false,
                 ],
             ],
-            'required' => ['assignmentid'],
+            'required' => [],
         ];
     }
 
@@ -150,18 +176,24 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
         return [
             'intent' => 'Move the due date of one identified assignment or decide on its extension request.',
             'when' => 'The user wants the due date of one assignment moved, or an extension request granted or denied.',
-            'input_fields_for_prompt' => ['assignmentid', 'newduedate', 'extenddays', 'decision'],
-            'anchor_fields' => ['assignmentid'],
+            'input_fields_for_prompt' => ['assignmentid', 'userquery', 'rulequery', 'newduedate', 'extenddays', 'decision'],
+            'anchor_fields' => ['assignmentid', 'userquery', 'rulequery'],
+            // Mirrors check_structure(): the assignment is identified by one of these references. None of them is
+            // required on its own, so the gate is a group (as in diagnose_assignment_status).
+            'required_groups' => [
+                ['assignmentid', 'ruleid', 'rulequery', 'userid', 'userquery'],
+            ],
         ];
     }
 
     /**
-     * Example input for the planner contract.
+     * Example input for the planner contract: the constructor only sees these VALUES, so the example carries the
+     * name-based targeting a user actually types (as in diagnose_assignment_status, #472).
      *
      * @return array
      */
     public function get_example_input(): array {
-        return ['assignmentid' => 4711, 'extenddays' => 14, 'decision' => self::DECISION_GRANT];
+        return ['userquery' => 'anna.muster@example.org', 'rulequery' => 'Data protection', 'extenddays' => 14];
     }
 
     /**
@@ -175,6 +207,10 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
             'task_family' => self::TASK_NAME,
             'target' => [
                 'assignmentid' => taskflow_input_normalizer::to_int($input['assignmentid'] ?? null) ?? 0,
+                'userid' => taskflow_input_normalizer::to_int($input['userid'] ?? null) ?? 0,
+                'userquery' => \core_text::strtolower(trim((string)($input['userquery'] ?? ''))),
+                'ruleid' => taskflow_input_normalizer::to_int($input['ruleid'] ?? null) ?? 0,
+                'rulequery' => \core_text::strtolower(trim((string)($input['rulequery'] ?? ''))),
             ],
             'change' => [
                 'newduedate' => trim((string)($input['newduedate'] ?? '')),
@@ -185,7 +221,8 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
     }
 
     /**
-     * Structural check: assignment id plus exactly one date source (unless the extension is denied).
+     * Structural check: a reference to the assignment (its id, or the person and/or the rule) plus exactly one
+     * date source (unless the extension is denied).
      *
      * @param array $input
      * @return array{valid:bool,errors:string[],ambiguities:string[]}
@@ -193,8 +230,12 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
     public function check_structure(array $input): array {
         $lang = $this->get_output_language($input);
         $errors = [];
-        if ((taskflow_input_normalizer::to_int($input['assignmentid'] ?? null) ?? 0) <= 0) {
-            $errors[] = $this->localized_string('agent_assignmentid_required', null, $lang);
+        if (
+            (taskflow_input_normalizer::to_int($input['assignmentid'] ?? null) ?? 0) <= 0
+            && !$this->names_rule($input)
+            && !$this->names_person($input)
+        ) {
+            $errors[] = $this->localized_string('agent_assignmentref_required', null, $lang);
         }
         $hasdate = trim((string)($input['newduedate'] ?? '')) !== '';
         $hasdays = (taskflow_input_normalizer::to_int($input['extenddays'] ?? null) ?? 0) !== 0;
@@ -237,7 +278,31 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
             return $this->invalid($issues);
         }
 
-        $assignmentid = (int)taskflow_input_normalizer::to_int($input['assignmentid']);
+        if (
+            (taskflow_input_normalizer::to_int($input['assignmentid'] ?? null) ?? 0) <= 0
+            && !$this->names_person($input)
+        ) {
+            // A rule alone names nobody's assignment. The read skills take the acting user then; a change of a
+            // due date never falls on a person nobody named (Praxissuite T4-b: "verlängere die frist für
+            // brandschutz bis 31.1." has to ask, or change nothing).
+            $rulequery = trim((string)($input['rulequery'] ?? ''));
+            return $this->invalid([[
+                'code' => self::ISSUE_PERSON_REQUIRED,
+                'severity' => 'needs_clarification',
+                'field' => 'userquery',
+                'message' => $rulequery === ''
+                    ? $this->localized_string('agent_extend_duedate_person_required', null, $lang)
+                    : $this->localized_string('agent_extend_duedate_person_required_rule', $rulequery, $lang),
+            ]]);
+        }
+
+        // The person and the rule are how a user names an assignment (Praxissuite T4-a, 0 of 15 right while the
+        // id was required: the constructor could only ask "which assignment?", and no answer of the user is an id).
+        $target = $this->resolve_assignment_target($input, $userid, $lang);
+        if ($target['issue'] !== null) {
+            return $this->invalid([$target['issue']]);
+        }
+        $assignmentid = (int)$target['assignmentid'];
         $assignment = $this->resolve_assignment(['assignmentid' => $assignmentid]);
         if ($assignment === null) {
             return $this->invalid([
@@ -299,6 +364,7 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
         }
 
         $prepared = $input;
+        unset($prepared['userid'], $prepared['userquery'], $prepared['ruleid'], $prepared['rulequery']);
         $prepared['assignmentid'] = $assignmentid;
         $prepared['newduedate'] = $newduedate;
         $prepared['comment'] = trim((string)($input['comment'] ?? ''));
@@ -612,11 +678,7 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
     private function target_duedate(array $input, int $currentduedate): ?int {
         $raw = trim((string)($input['newduedate'] ?? ''));
         if ($raw !== '') {
-            if (preg_match('/^\d+$/', $raw)) {
-                return (int)$raw;
-            }
-            $timestamp = strtotime($raw);
-            return $timestamp === false ? null : (int)$timestamp;
+            return taskflow_input_normalizer::to_timestamp($raw);
         }
         $days = taskflow_input_normalizer::to_int($input['extenddays'] ?? null) ?? 0;
         if ($days === 0) {
@@ -624,6 +686,28 @@ class extend_assignment_duedate_skill extends taskflow_skill_base implements que
         }
         $base = $currentduedate > time() ? $currentduedate : (int)strtotime('today 23:59');
         return $base + $days * DAYSECS;
+    }
+
+    /**
+     * Whether the input names a person (id or query).
+     *
+     * @param array $input
+     * @return bool
+     */
+    private function names_person(array $input): bool {
+        return (taskflow_input_normalizer::to_int($input['userid'] ?? null) ?? 0) > 0
+            || trim((string)($input['userquery'] ?? '')) !== '';
+    }
+
+    /**
+     * Whether the input names a rule (id or query).
+     *
+     * @param array $input
+     * @return bool
+     */
+    private function names_rule(array $input): bool {
+        return (taskflow_input_normalizer::to_int($input['ruleid'] ?? null) ?? 0) > 0
+            || trim((string)($input['rulequery'] ?? '')) !== '';
     }
 
     /**

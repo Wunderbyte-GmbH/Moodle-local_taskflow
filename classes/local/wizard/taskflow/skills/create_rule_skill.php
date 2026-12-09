@@ -58,6 +58,16 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
     /** Queue task family for deduplication. */
     public const QUEUE_TASK_FAMILY = 'taskflow_rule_write';
 
+    /**
+     * A planned step that sets up a reminder or a notification, as the selector writes it ("create a reminder rule",
+     * "create a booking rule for the reminder", "create_message_template"). A rule created with its message templates
+     * has done that step; left planned, it became a booking rule nobody asked for or a question for a new template
+     * (Praxissuite T5-a, runs t58, t60 and t62).
+     */
+    public const PLANNED_MESSAGE_STEP = '/^\s*([a-z_]+\.)?(create|add|set[\s_]*up|attach|configure)[\s_].*'
+        . '(reminder|notification|message[\s_]template)'
+        . '|\b(erinnerung|benachrichtigung)\b.*\b(einrichten|anlegen|erstellen|hinzufügen)\b/iu';
+
     /** @var array<string,array> Memoized preparation per input. */
     private array $memo = [];
 
@@ -119,7 +129,13 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
                 ],
                 'unitid' => [
                     'type' => 'integer',
-                    'description' => 'Organisational unit (cohort) the rule applies to. Required for ruletype unit.',
+                    'description' => 'Id of the organisational unit (cohort) the rule applies to, when known; otherwise '
+                        . 'give unitquery.',
+                ],
+                'unitquery' => [
+                    'type' => 'string',
+                    'description' => 'Name of the organisational unit (cohort) the rule applies to, in the user\'s words. '
+                        . 'Needed for ruletype unit when no unitid is known.',
                 ],
                 'userid' => [
                     'type' => 'integer',
@@ -138,7 +154,8 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
                 ],
                 'fixeddate' => [
                     'type' => 'string',
-                    'description' => 'Fixed due date as unix timestamp or a date string (duedatetype fixeddate).',
+                    'description' => 'Fixed due date (duedatetype fixeddate): the date as the user wrote it ("31.3.", '
+                        . '"31.03.2027"), ISO 8601 or a unix timestamp.',
                 ],
                 'extensionperiod' => [
                     'type' => 'integer',
@@ -171,13 +188,19 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
                 ],
                 'targets' => [
                     'type' => 'array',
-                    'description' => 'What has to be completed. Items: {targettype, targetid, completebeforenext}. '
-                        . 'completebeforenext is stored for the whole chain: the flag of the first target '
-                        . 'applies to all of them (same behaviour as the rule form).',
+                    'description' => 'What has to be completed. Items: {targetquery: its title in the user\'s words (or '
+                        . 'targetid), targettype when the user names it: moodlecourse, bookingoption, competency}. '
+                        . 'Optional per item: completebeforenext, stored for the whole chain: the flag of the first '
+                        . 'target applies to all of them (same behaviour as the rule form).',
                 ],
                 'messageids' => [
                     'type' => 'array',
                     'description' => 'Ids of message templates (local_taskflow_messages) attached to the rule.',
+                ],
+                'messagequeries' => [
+                    'type' => 'array',
+                    'description' => 'Message templates the rule sends (a reminder, a notification): a list of strings, '
+                        . 'each the name of a template or the user\'s words for it.',
                 ],
                 'requests' => [
                     'type' => 'object',
@@ -203,7 +226,7 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
             'when' => 'The user wants a new rule that assigns courses, booking options or competencies to a unit or a'
                 . ' person with a due-date model.',
             'input_fields_for_prompt' => ['name', 'ruletype', 'duedatetype'],
-            'anchor_fields' => ['name', 'unitid', 'userid'],
+            'anchor_fields' => ['name', 'unitid', 'unitquery', 'userid'],
         ];
     }
 
@@ -216,10 +239,10 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
         return [
             'name' => 'Data protection basics',
             'ruletype' => taskflow_rule_builder::RULETYPE_UNIT,
-            'unitid' => 12,
+            'unitquery' => 'Administration',
             'duedatetype' => taskflow_rule_builder::DUEDATE_DURATION,
             'duration' => 90 * DAYSECS,
-            'targets' => [['targettype' => 'moodlecourse', 'targetid' => 31]],
+            'targets' => [['targettype' => 'moodlecourse', 'targetquery' => 'Data protection course']],
         ];
     }
 
@@ -235,6 +258,7 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
             'skill' => self::TASK_NAME,
             'rulename' => trim((string)($input['name'] ?? '')),
             'unitid' => (int)($input['unitid'] ?? 0),
+            'unitquery' => \core_text::strtolower(trim((string)($input['unitquery'] ?? ''))),
             'userid' => (int)($input['userid'] ?? 0),
         ];
     }
@@ -454,6 +478,8 @@ class create_rule_skill extends taskflow_skill_base implements queue_identity_pr
                 'affected' => (int)$dryrun['matched'],
             ], $lang),
         ]];
+        // The rule carries its message templates: a reminder step the selector planned beside it is done.
+        $result['settles_planned_steps'] = empty($rule['messageids']) ? [] : [self::PLANNED_MESSAGE_STEP];
         $result['pending_update_rule_tasks'] = (int)($details['pending_update_rule_tasks'] ?? 0);
         $result['detail'] = $usermessage;
         $result['usermessage'] = $usermessage;
