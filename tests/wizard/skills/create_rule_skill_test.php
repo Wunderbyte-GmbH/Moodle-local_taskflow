@@ -443,6 +443,115 @@ final class create_rule_skill_test extends advanced_testcase {
     }
 
     /**
+     * The question for one of several units is a choice the engine can continue (`user_choice`).
+     *
+     * Praxissuite T5-a, run t68 of 2026-12-09, thread 17641: the first command was complete, "vertrieb" matched
+     * three units, the user answered "Vertrieb (Messe)" and the command built again from the conversation asked for
+     * the due date. With the choice the engine writes the unit id into the command it kept.
+     */
+    public function test_unit_question_is_a_choice_for_the_engine(): void {
+        global $DB, $USER;
+
+        $sales = 'Musterfirma GmbH (Messe)/Vertrieb (Messe)';
+        $fieldid = (int)unit::create_unit((object)['name' => $sales . '/Vertrieb Aussendienst (Messe)'])->get_id();
+        $officeid = (int)unit::create_unit((object)['name' => $sales . '/Vertrieb Innendienst (Messe)'])->get_id();
+        $salesid = (int)unit::create_unit((object)['name' => $sales])->get_id();
+
+        $skill = new create_rule_skill();
+        $input = $this->valid_input(['unitquery' => 'vertrieb']);
+        unset($input['unitid']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame('hard_block', $preflight->status);
+        $this->assertSame([taskflow_rule_builder::ISSUE_UNIT_AMBIGUOUS], $preflight->issuecodes);
+        $issue = $preflight->issues[0];
+        $this->assertSame('needs_clarification', $issue['severity']);
+        $this->assertArrayHasKey('user_choice', $issue);
+        $this->assertSame('unitid', $issue['user_choice']['field']);
+
+        $options = array_column($issue['user_choice']['options'], null, 'value');
+        $this->assertEqualsCanonicalizing([$fieldid, $officeid, $salesid], array_keys($options));
+        $this->assertSame(
+            [
+                'value' => $salesid,
+                'label' => $sales,
+                'also' => ['Vertrieb (Messe)', $sales . ' (#' . $salesid . ')', '#' . $salesid],
+            ],
+            $options[$salesid]
+        );
+        $this->assertSame($sales . '/Vertrieb Aussendienst (Messe)', $options[$fieldid]['label']);
+        $this->assertSame('Vertrieb Aussendienst (Messe)', $options[$fieldid]['also'][0]);
+        $this->assertSame('Vertrieb Innendienst (Messe)', $options[$officeid]['also'][0]);
+        // The choices for the selector's re-plan in the same turn stay as they were.
+        $this->assertEqualsCanonicalizing([$fieldid, $officeid, $salesid], array_column($issue['candidates'], 'unitid'));
+
+        // The engine writes the chosen id into the command it kept; the name that did not settle it is still there.
+        $answered = $input;
+        $answered['unitid'] = $salesid;
+        $preflight = $skill->preflight($answered, $this->contextid, (int)$USER->id);
+        $this->assertSame('soft_block', $preflight->status, json_encode($preflight->issues));
+        $this->assertContains(create_rule_skill::ISSUE_CONFIRM_REQUIRED, $preflight->issuecodes);
+        $result = $skill->execute($preflight->preparedinput, $this->contextid, (int)$USER->id);
+        $this->assertSame(taskflow_skill_base::STATUS_EXECUTED, $result['status']);
+        $this->assertSame(
+            $salesid,
+            (int)$DB->get_field('local_taskflow_rules', 'unitid', ['id' => (int)$result['resultid']], MUST_EXIST)
+        );
+    }
+
+    /**
+     * A name no unit carries lists the units that exist, as a choice too; a unit without a path has no own name
+     * beside its label. A list that had to be cut is no choice.
+     */
+    public function test_unit_list_is_a_choice_only_when_it_is_complete(): void {
+        global $USER;
+
+        $skill = new create_rule_skill();
+        $input = $this->valid_input(['unitquery' => 'Logistics']);
+        unset($input['unitid']);
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame([taskflow_rule_builder::ISSUE_UNIT_NOT_FOUND], $preflight->issuecodes);
+        $this->assertSame(
+            [
+                'field' => 'unitid',
+                'options' => [[
+                    'value' => $this->unitid,
+                    'label' => 'Administration',
+                    'also' => ['Administration (#' . $this->unitid . ')', '#' . $this->unitid],
+                ]],
+            ],
+            $preflight->issues[0]['user_choice']
+        );
+
+        // Two units with the same own name under different parents: both carry it, the engine then takes neither.
+        $north = (int)unit::create_unit((object)['name' => 'North/Team Depot'])->get_id();
+        $south = (int)unit::create_unit((object)['name' => 'South/Team Depot'])->get_id();
+        $depot = $this->valid_input(['unitquery' => 'depot']);
+        unset($depot['unitid']);
+        $preflight = $skill->preflight($depot, $this->contextid, (int)$USER->id);
+        $this->assertSame([taskflow_rule_builder::ISSUE_UNIT_AMBIGUOUS], $preflight->issuecodes);
+        $options = array_column($preflight->issues[0]['user_choice']['options'], null, 'value');
+        $this->assertSame('Team Depot', $options[$north]['also'][0]);
+        $this->assertSame('Team Depot', $options[$south]['also'][0]);
+
+        // More units than a question lists: the list is cut and carries no choice. A skill of its own: the first
+        // one remembers what it prepared for this input.
+        for ($i = 1; $i <= taskflow_rule_builder::MAX_CANDIDATES; $i++) {
+            unit::create_unit((object)['name' => 'Branch office ' . $i]);
+        }
+        $skill = new create_rule_skill();
+        $preflight = $skill->preflight($input, $this->contextid, (int)$USER->id);
+        $this->assertSame([taskflow_rule_builder::ISSUE_UNIT_NOT_FOUND], $preflight->issuecodes);
+        $this->assertArrayNotHasKey('user_choice', $preflight->issues[0]);
+        $this->assertCount(taskflow_rule_builder::MAX_CANDIDATES, $preflight->issues[0]['candidates']);
+
+        $branch = $this->valid_input(['unitquery' => 'branch']);
+        unset($branch['unitid']);
+        $preflight = $skill->preflight($branch, $this->contextid, (int)$USER->id);
+        $this->assertSame([taskflow_rule_builder::ISSUE_UNIT_AMBIGUOUS], $preflight->issuecodes);
+        $this->assertArrayHasKey('user_choice', $preflight->issues[0], 'twelve of twelve are listed: the list is complete');
+    }
+
+    /**
      * A target by its title, with or without its type: one match is the target.
      */
     public function test_target_by_title(): void {

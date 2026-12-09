@@ -906,7 +906,7 @@ class taskflow_rule_builder {
             $labels[] = $name . ' (#' . (int)$unitid . ')';
             $choices[] = ['id' => (int)$unitid, 'unitid' => (int)$unitid, 'name' => (string)$name];
         }
-        return [
+        $issue = [
             'code' => $ambiguous ? self::ISSUE_UNIT_AMBIGUOUS : self::ISSUE_UNIT_NOT_FOUND,
             'severity' => 'needs_clarification',
             'field' => 'unitquery',
@@ -916,6 +916,49 @@ class taskflow_rule_builder {
             ]),
             'candidates' => $choices,
         ];
+        // A list that had to be cut is no choice: the unit meant may be one that is not shown, and a name could
+        // look unique among the listed ones that is not.
+        $choice = count($ambiguous ? $candidates : $units) > count($offered) ? null : $this->unit_choice($offered);
+        if ($choice !== null) {
+            $issue['user_choice'] = $choice;
+        }
+        return $issue;
+    }
+
+    /**
+     * The units a question lists, as a choice the user makes (the engine's `user_choice`).
+     *
+     * With it the engine keeps the command the question is about and writes the unit the user names into
+     * `unitid` itself, which wins over the `unitquery` that did not settle it; the next turn does not build the
+     * command again. Praxissuite T5-a, run t68 of 2026-12-09, thread 17641: the command was complete, "vertrieb"
+     * matched three units, and the command rebuilt after the answer "Vertrieb (Messe)" asked for the due date the
+     * first message had given.
+     *
+     * An option is the unit id, the unit's name as the list shows it, and under `also` what a user may answer with
+     * instead: the unit's own name where the list shows a path ("Parent/Child"), the line of the question
+     * ("name (#id)") and the id with its sign ("#id"). Two units with the same own name both carry it; the engine
+     * takes an answer only when it fits exactly one option.
+     *
+     * @param array $offered id => name, every unit the question lists.
+     * @return array{field: string, options: array[]}|null Null when a unit has no name to answer with.
+     */
+    private function unit_choice(array $offered): ?array {
+        $options = [];
+        foreach ($offered as $unitid => $name) {
+            $unitid = (int)$unitid;
+            $label = trim((string)$name);
+            if ($unitid <= 0 || $label === '') {
+                return null;
+            }
+            $also = [];
+            foreach ([taskflow_unit_resolver::own_name($label), $label . ' (#' . $unitid . ')', '#' . $unitid] as $text) {
+                if ($text !== '' && $text !== $label && !in_array($text, $also, true)) {
+                    $also[] = $text;
+                }
+            }
+            $options[] = ['value' => $unitid, 'label' => $label, 'also' => $also];
+        }
+        return empty($options) ? null : ['field' => 'unitid', 'options' => $options];
     }
 
     /**
