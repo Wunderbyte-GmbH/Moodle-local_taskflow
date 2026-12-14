@@ -700,4 +700,130 @@ final class search_assignments_skill_test extends advanced_testcase {
         $this->assertSame(3, $run['result']['total']);
         $this->assertSame(['upcoming' => 1, 'past' => 1], $run['result']['due_split']);
     }
+
+    /**
+     * One assignment per given state for a rule, each for a user of its own.
+     *
+     * @param int $ruleid
+     * @param string[] $states Type names of the status engine.
+     * @return array<string,int> Assignment ids by state.
+     */
+    private function assignments_in_states(int $ruleid, array $states): array {
+        global $DB;
+        $ids = [];
+        foreach ($states as $state) {
+            $user = $this->getDataGenerator()->create_user();
+            $id = $this->create_assignment((int)$user->id, $ruleid);
+            $record = ['id' => $id, 'status' => assignment_status_facade::get_status_identifier($state)];
+            if (in_array($state, ['paused', 'droppedout'], true)) {
+                $record['active'] = 0;
+            }
+            $DB->update_record('local_taskflow_assignment', (object)$record);
+            $ids[$state] = $id;
+        }
+        assignment::destroy_instance();
+        return $ids;
+    }
+
+    /**
+     * "Who has not finished?": open work is every active state but completed, in one input.
+     *
+     * A status list written for it leaves states out: [assigned, overdue] lost the people who are enrolled or
+     * partly done (Praxissuite T1, thread 18243).
+     */
+    public function test_notcompleted_lists_every_open_state(): void {
+        $admin = (int)get_admin()->id;
+        $rule = (int)$this->generator->create_rule(['name' => 'Onboarding Pflichtschulungen Vertrieb']);
+        $ids = $this->assignments_in_states(
+            $rule,
+            ['assigned', 'enrolled', 'partially_completed', 'overdue', 'prolonged', 'completed', 'paused']
+        );
+        $open = [$ids['assigned'], $ids['enrolled'], $ids['partially_completed'], $ids['overdue'], $ids['prolonged']];
+
+        // The list the model wrote: two of the five open states.
+        $run = $this->run_skill(['ruleid' => $rule, 'status' => ['assigned', 'overdue']], $admin);
+        $this->assertEqualsCanonicalizing([$ids['assigned'], $ids['overdue']], $this->ids($run['result']));
+
+        $run = $this->run_skill(['ruleid' => $rule, 'notcompleted' => true], $admin);
+        $this->assertSame('pass', $run['preflight']->status);
+        $this->assertEqualsCanonicalizing($open, $this->ids($run['result']));
+        $this->assertNotContains($ids['completed'], $this->ids($run['result']));
+        $this->assertNotContains($ids['paused'], $this->ids($run['result']));
+        // The filter line says it in one phrase, not as a list of states.
+        $filters = implode(' | ', (array)$run['result']['filters']);
+        $this->assertStringContainsString(get_string('agent_filter_notcompleted', 'local_taskflow'), $filters);
+
+        // The read path calls execute() with the raw input.
+        $result = (new search_assignments_skill())
+            ->execute(['ruleid' => $rule, 'notcompleted' => 'true'], context_system::instance()->id, $admin);
+        $this->assertEqualsCanonicalizing($open, $this->ids($result));
+
+        // Without the input nothing changes: every active assignment of the rule, the completed one included.
+        $run = $this->run_skill(['ruleid' => $rule], $admin);
+        $this->assertContains($ids['completed'], $this->ids($run['result']));
+    }
+
+    /**
+     * Open work takes the place of a status list written beside it, a guessed status name included.
+     */
+    public function test_notcompleted_wins_over_a_status_list(): void {
+        $admin = (int)get_admin()->id;
+        $rule = (int)$this->generator->create_rule(['name' => 'Brandschutz jaehrlich']);
+        $ids = $this->assignments_in_states($rule, ['assigned', 'enrolled', 'partially_completed', 'completed']);
+        $open = [$ids['assigned'], $ids['enrolled'], $ids['partially_completed']];
+
+        foreach ([['assigned', 'overdue'], [0, 10], ['open'], 'pending'] as $status) {
+            $run = $this->run_skill(['ruleid' => $rule, 'notcompleted' => true, 'status' => $status], $admin);
+            $this->assertSame('pass', $run['preflight']->status, json_encode($status));
+            $this->assertEqualsCanonicalizing($open, $this->ids($run['result']), json_encode($status));
+        }
+    }
+
+    /**
+     * A rule is named by its title; a name that resolves no single rule stops the search and offers the rules.
+     */
+    public function test_rulequery_names_the_rule(): void {
+        $admin = (int)get_admin()->id;
+        $rule = (int)$this->generator->create_rule(['name' => 'Onboarding Pflichtschulungen Vertrieb']);
+        $ids = $this->assignments_in_states($rule, ['assigned', 'enrolled', 'completed']);
+        $open = [$ids['assigned'], $ids['enrolled']];
+
+        $queries = ['Onboarding Pflichtschulungen Vertrieb', 'onboarding pflichtschulungen', 'Pflichtschulungen Vertrieb'];
+        foreach ($queries as $query) {
+            $run = $this->run_skill(['rulequery' => $query, 'notcompleted' => true], $admin);
+            $this->assertSame('pass', $run['preflight']->status, $query);
+            $this->assertSame($rule, (int)$run['preflight']->preparedinput['ruleid'], $query);
+            $this->assertEqualsCanonicalizing($open, $this->ids($run['result']), $query);
+        }
+
+        // An id wins over a name given beside it.
+        $run = $this->run_skill(['ruleid' => $this->rulea, 'rulequery' => 'Onboarding'], $admin);
+        $this->assertSame($this->rulea, (int)$run['preflight']->preparedinput['ruleid']);
+
+        // No rule of that name: never widened to every rule.
+        $run = $this->run_skill(['rulequery' => 'Gibt es nicht', 'notcompleted' => true], $admin);
+        $this->assertNotSame('pass', $run['preflight']->status);
+        $this->assertContains(search_assignments_skill::ISSUE_RULE_NOT_FOUND, $run['preflight']->issuecodes);
+        $this->assertNull($run['result']);
+
+        // Several rules of that name: a question, not a guess.
+        $run = $this->run_skill(['rulequery' => 'Rule'], $admin);
+        $this->assertNotSame('pass', $run['preflight']->status);
+        $this->assertContains(search_assignments_skill::ISSUE_RULE_AMBIGUOUS, $run['preflight']->issuecodes);
+        $this->assertNull($run['result']);
+    }
+
+    /**
+     * The constructor sees the hints only: they name the input for open work and the rule by its title.
+     */
+    public function test_construction_hints_name_open_work_and_the_rule_by_name(): void {
+        $skill = new search_assignments_skill();
+        $hints = $skill->get_dynamic_construction_hints(context_system::instance()->id, (int)get_admin()->id);
+        $guidance = implode("\n", (array)($hints['guidance'] ?? []));
+        $this->assertStringContainsString('notcompleted', $guidance);
+        $this->assertStringContainsString('rulequery', $guidance);
+        $properties = (array)($skill->get_schema()['properties'] ?? []);
+        $this->assertArrayHasKey('notcompleted', $properties);
+        $this->assertArrayHasKey('rulequery', $properties);
+    }
 }

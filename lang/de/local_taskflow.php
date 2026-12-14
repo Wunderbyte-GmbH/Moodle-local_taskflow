@@ -204,6 +204,7 @@ $string['agent_filter_allrequests'] = 'alle Anfragen der Website';
 $string['agent_filter_dueafter'] = 'fällig nach {$a}';
 $string['agent_filter_duebefore'] = 'fällig vor {$a}';
 $string['agent_filter_includeinactive'] = 'inklusive inaktiver Zuweisungen';
+$string['agent_filter_notcompleted'] = 'noch nicht abgeschlossen';
 $string['agent_filter_overdueonly'] = 'nur überfällige';
 $string['agent_filter_ruleunit'] = 'Regeln der Einheit {$a}';
 $string['agent_filter_unitmembers'] = 'Mitglieder der Einheit {$a} (inkl. untergeordneter Einheiten)';

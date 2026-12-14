@@ -146,10 +146,25 @@ class search_assignments_skill extends taskflow_skill_base {
                     'description' => 'Restrict to assignments created by this rule id.',
                     'required' => false,
                 ],
+                'rulequery' => [
+                    'type' => 'string',
+                    'description' => 'Restrict to assignments created by the rule or training of this name, when no '
+                        . 'id is known.',
+                    'required' => false,
+                ],
                 'status' => [
                     'type' => 'array',
                     'description' => 'Status ids or names (assigned, overdue, completed, paused, prolonged). Unknown values are '
                         . 'answered with the valid names.',
+                    'required' => false,
+                ],
+                // Praxissuite T1 (thread 18243): "who has not finished" arrived as status [assigned, overdue] and the
+                // people who are enrolled or partly done never came back. Open work is every active state but
+                // completed; the code knows the states, the model does not have to list them.
+                'notcompleted' => [
+                    'type' => 'boolean',
+                    'description' => 'Only open work: every assignment not completed yet, in whatever state (assigned, '
+                        . 'enrolled, partly done, overdue). Takes the place of a status list.',
                     'required' => false,
                 ],
                 // Wave 32 (TSA-4, run L40 call 76807): "due in the next 14 days" arrived as duebefore alone, the
@@ -230,7 +245,9 @@ class search_assignments_skill extends taskflow_skill_base {
         return [
             'guidance' => [
                 '- status accepts ONLY these values (label or id): ' . implode(', ', $values)
-                    . '. Open/pending work is not a status: omit status and use overdueonly or duebefore/dueafter instead.',
+                    . '. Open, pending or not finished work is not a status: set notcompleted=true and leave status '
+                    . 'out; overdueonly for overdue ones, duebefore/dueafter for a time window.',
+                '- A rule or training named by its title goes into rulequery; ruleid takes a number only.',
                 '- For the asking person\'s own assignments set self=true; never invent a userquery for them.',
             ],
         ];
@@ -360,8 +377,30 @@ class search_assignments_skill extends taskflow_skill_base {
             unset($prepared['ruleunitid']);
         }
 
+        // The rule by its name: a name that resolves no single rule is a hard stop that offers the rules, never a
+        // search over every rule.
+        $rulequery = trim((string)($input['rulequery'] ?? ''));
+        if ($rulequery !== '' && (taskflow_input_normalizer::to_int($input['ruleid'] ?? null) ?? 0) <= 0) {
+            $ruleid = $this->resolve_ruleid($input);
+            if ($ruleid <= 0) {
+                return ['prepared' => [], 'issues' => [$this->rule_lookup_issue($input, $lang)]];
+            }
+            $prepared['ruleid'] = $ruleid;
+        }
+        unset($prepared['rulequery']);
+
+        // Open work: every state an active assignment can be in except completed. It takes the place of a status
+        // list, also of one written beside it (Praxissuite T1, thread 18243: [assigned, overdue] left out the people
+        // who are enrolled or partly done).
+        $notcompleted = taskflow_input_normalizer::to_bool($input['notcompleted'] ?? null) ?? false;
+        if ($notcompleted) {
+            $prepared['notcompleted'] = true;
+        } else {
+            unset($prepared['notcompleted']);
+        }
+
         // Status filter: ids or names, resolved against the status facade; unknown ⇒ rejected.
-        $statusinput = taskflow_input_normalizer::to_list($input['status'] ?? null) ?? [];
+        $statusinput = $notcompleted ? [] : (taskflow_input_normalizer::to_list($input['status'] ?? null) ?? []);
         $statusids = [];
         foreach ($statusinput as $value) {
             $resolved = $this->resolve_status_id($value, $lang);
@@ -388,6 +427,14 @@ class search_assignments_skill extends taskflow_skill_base {
                 continue;
             }
             $statusids[] = $resolved;
+        }
+        if ($notcompleted) {
+            $completed = (int)assignment_status_facade::get_status_identifier('completed');
+            foreach (assignment_status_facade::get_all_active_states() as $statusid) {
+                if ((int)$statusid !== $completed) {
+                    $statusids[] = (int)$statusid;
+                }
+            }
         }
         $prepared['status'] = array_values(array_unique($statusids));
 
@@ -418,7 +465,8 @@ class search_assignments_skill extends taskflow_skill_base {
         $prepared['limit'] = max(1, min(self::MAX_LIMIT, $limit));
         // An explicit status filter (e.g. paused, which deactivates the row) includes inactive rows unless
         // activeonly was set explicitly.
-        $prepared['activeonly'] = taskflow_input_normalizer::to_bool($input['activeonly'] ?? null) ?? empty($statusids);
+        $prepared['activeonly'] = taskflow_input_normalizer::to_bool($input['activeonly'] ?? null)
+            ?? ($notcompleted || empty($statusids));
         $prepared['overdueonly'] = taskflow_input_normalizer::to_bool($input['overdueonly'] ?? null) ?? false;
 
         return ['prepared' => $prepared, 'issues' => []];
@@ -817,7 +865,9 @@ class search_assignments_skill extends taskflow_skill_base {
         if ($ruleunitid > 0) {
             $filters[] = $this->localized_string('agent_filter_ruleunit', '#' . $ruleunitid, $lang);
         }
-        if (!empty($statusids)) {
+        if (taskflow_input_normalizer::to_bool($input['notcompleted'] ?? null) ?? false) {
+            $filters[] = $this->localized_string('agent_filter_notcompleted', null, $lang);
+        } else if (!empty($statusids)) {
             $filters[] = $this->localized_string('status', null, $lang) . ': ' . implode(', ', array_map(
                 fn(int $id): string => $this->status_label($id, $lang),
                 $statusids

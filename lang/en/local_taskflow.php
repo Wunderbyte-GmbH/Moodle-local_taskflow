@@ -203,6 +203,7 @@ $string['agent_filter_allrequests'] = 'all requests of the site';
 $string['agent_filter_dueafter'] = 'due after {$a}';
 $string['agent_filter_duebefore'] = 'due before {$a}';
 $string['agent_filter_includeinactive'] = 'including inactive assignments';
+$string['agent_filter_notcompleted'] = 'not completed yet';
 $string['agent_filter_overdueonly'] = 'overdue only';
 $string['agent_filter_ruleunit'] = 'rules attached to unit {$a}';
 $string['agent_filter_unitmembers'] = 'members of unit {$a} (sub-units included)';
