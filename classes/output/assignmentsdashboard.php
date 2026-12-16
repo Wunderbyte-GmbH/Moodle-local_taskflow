@@ -175,6 +175,11 @@ class assignmentsdashboard implements renderable, templatable {
         $table->define_headers(array_values($columns));
         $table->define_columns(array_keys($columns));
         $this->set_common_table_options_from_arguments($table, $this->arguments);
+        if ($table->requirelogin) {
+            // The sql is built for the current user (own assignments, team, or what the dashboard
+            // shows to this user), so only this user may load the table.
+            $table->declare_access_by_callback([self::class, 'table_access_callback'], ['userid' => (int)$USER->id]);
+        }
 
         $table->define_cache('local_taskflow', 'assignmentslist');
         if (!empty($this->arguments['filter'])) {
@@ -441,6 +446,21 @@ class assignmentsdashboard implements renderable, templatable {
     }
 
     /**
+     * Access check of the table, called by the table for the current user.
+     * The sql of the table is built for the user who rendered it, so nobody else may load it.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args userid of the user the table was built for
+     * @return bool
+     */
+    public static function table_access_callback(wunderbyte_table $table, array $args): bool {
+        global $USER;
+
+        $userid = (int)($args['userid'] ?? 0);
+        return !empty($userid) && $userid == $USER->id;
+    }
+
+    /**
      * Setting options from shortcodes arguments common for all children of wunderbyte_table .
      *
      * @param wunderbyte_table $table reference to table
@@ -471,7 +491,7 @@ class assignmentsdashboard implements renderable, templatable {
             $table->sortable(true, 'text', $defaultorder);
         }
         if (isset($args['requirelogin']) && $args['requirelogin'] == "false") {
-            $table->requirelogin = false;
+            $table->declare_public_access();
         }
         if (!empty($args['filter'])) {
             $table->showcountlabel = true;

@@ -31,6 +31,7 @@ use local_taskflow\local\requests;
 use local_taskflow\plugininfo\taskflowadapter;
 use local_wunderbyte_table\filters\types\datepicker;
 use local_wunderbyte_table\filters\types\standardfilter;
+use local_wunderbyte_table\wunderbyte_table;
 use moodle_url;
 use renderable;
 use renderer_base;
@@ -116,6 +117,13 @@ class requestsdashboard implements renderable, templatable {
         $table->sort_default_order = SORT_DESC;
         $table->use_pages = true;
         $table->define_cache('local_taskflow', 'requestslist');
+        // The sql is built for the current user (own team, or all requests), so only this user may load it.
+        $table->declare_access_by_callback(
+            [self::class, 'table_access_callback'],
+            ['userid' => (int)$USER->id],
+            context_system::instance(),
+            'local/taskflow:viewrequests'
+        );
         $perpage = $data['perpage'] ?? 10;
         // Lazy load: only the table definition is cached here, the rows are fetched via AJAX.
         [, , $html] = $table->lazyouthtml($perpage, true);
@@ -123,6 +131,21 @@ class requestsdashboard implements renderable, templatable {
         $this->table = $table;
 
         $this->data = $data;
+    }
+
+    /**
+     * Access check of the table, called by the table for the current user.
+     * The sql of the table is built for the user who rendered it, so nobody else may load it.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args userid of the user the table was built for
+     * @return bool
+     */
+    public static function table_access_callback(wunderbyte_table $table, array $args): bool {
+        global $USER;
+
+        $userid = (int)($args['userid'] ?? 0);
+        return !empty($userid) && $userid == $USER->id;
     }
 
     /**

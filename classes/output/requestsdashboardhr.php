@@ -31,6 +31,7 @@ use local_taskflow\local\requests;
 use local_taskflow\plugininfo\taskflowadapter;
 use local_wunderbyte_table\filters\types\datepicker;
 use local_wunderbyte_table\filters\types\standardfilter;
+use local_wunderbyte_table\wunderbyte_table;
 use moodle_url;
 use renderable;
 use renderer_base;
@@ -116,6 +117,13 @@ class requestsdashboardhr implements renderable, templatable {
         $table->sort_default_order = SORT_DESC;
 
         $table->define_cache('local_taskflow', 'requestslist');
+        // HR requests of all users: only the HR user the table was built for may load it.
+        $table->declare_access_by_callback(
+            [self::class, 'table_access_callback'],
+            ['userid' => (int)$USER->id],
+            context_system::instance(),
+            'local/taskflow:viewrequests'
+        );
 
         $table->use_pages = true;
         $perpage = $data['perpage'] ?? 10;
@@ -125,6 +133,27 @@ class requestsdashboardhr implements renderable, templatable {
         $this->table = $table;
 
         $this->data = $data;
+    }
+
+    /**
+     * Access check of the table, called by the table for the current user.
+     * Only the user the table was built for, and only while this user is still an HR user
+     * (same rule as the requests shortcode, which renders this table for HR users).
+     *
+     * @param wunderbyte_table $table
+     * @param array $args userid of the user the table was built for
+     * @return bool
+     */
+    public static function table_access_callback(wunderbyte_table $table, array $args): bool {
+        global $USER;
+
+        $userid = (int)($args['userid'] ?? 0);
+        if (empty($userid) || $userid != $USER->id) {
+            return false;
+        }
+        $hrusersstring = (string)get_config('bookingextension_confirmation_supervisor', 'confirmation_supervisor_hrusers');
+        $hrusers = array_filter(array_map('trim', explode(',', $hrusersstring)));
+        return in_array((string)$USER->id, $hrusers, true);
     }
 
     /**

@@ -25,6 +25,10 @@
 
 namespace local_taskflow\output;
 
+use context_system;
+use local_taskflow\local\assignments\assignment;
+use local_taskflow\local\supervisor\supervisor;
+use local_wunderbyte_table\wunderbyte_table;
 use renderable;
 use renderer_base;
 use templatable;
@@ -69,6 +73,10 @@ class history implements renderable, templatable {
         $table->add_classes_to_subcolumns('invisiblerow', ['columnclass' => 'collapsable-element']);
 
         $table->define_cache('local_taskflow', 'historylist');
+        $table->declare_access_by_callback(
+            [self::class, 'table_access_callback'],
+            ['assignmentid' => $assignmentid, 'userid' => $userid]
+        );
         $table->tabletemplate = 'local_taskflow/history_list';
 
         // Which table do we need.
@@ -87,6 +95,36 @@ class history implements renderable, templatable {
         $data['table'] = $html;
 
         $this->data = $data;
+    }
+
+    /**
+     * Access check of the table, called by the table for the current user.
+     * Same rule as on editassignment.php, where the history is shown: users who may view assignments
+     * and the supervisor of the assigned user.
+     *
+     * @param wunderbyte_table $table
+     * @param array $args assignmentid, userid
+     * @return bool
+     */
+    public static function table_access_callback(wunderbyte_table $table, array $args): bool {
+        global $USER;
+
+        if (has_capability('local/taskflow:viewassignment', context_system::instance())) {
+            return true;
+        }
+        $userid = 0;
+        $assignmentid = (int)($args['assignmentid'] ?? 0);
+        if (!empty($assignmentid)) {
+            $assignment = assignment::get_instance($assignmentid);
+            $userid = (int)($assignment->userid ?? 0);
+        } else {
+            $userid = (int)($args['userid'] ?? 0);
+        }
+        if (empty($userid)) {
+            return false;
+        }
+        $supervisor = supervisor::get_supervisor_for_user($userid);
+        return !empty($supervisor->id) && $supervisor->id == $USER->id;
     }
 
     /**
