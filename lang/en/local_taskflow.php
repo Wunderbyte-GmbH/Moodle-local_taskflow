@@ -605,6 +605,7 @@ $string['shortcodespassword'] = "Password";
 $string['shortcodespassword_desc'] = "If you enter a value here, shortcodes can only be used with the 'password' parameter; otherwise, a warning will appear.";
 $string['showassignmentslist'] = 'Show assignments list';
 $string['showassignmentslist_desc'] = 'Display a list of all assigned assignments on individual assignment overview pages.';
+$string['showchatmessages'] = 'Show chat messages';
 $string['specificuser'] = 'Choose specific user';
 $string['specificuserchoose'] = 'Specific recipient';
 $string['startdate'] = 'Assignment date';

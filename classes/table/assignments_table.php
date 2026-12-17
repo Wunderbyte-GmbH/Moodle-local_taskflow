@@ -284,16 +284,13 @@ class assignments_table extends wunderbyte_table {
         }
         $modalbody = '';
         foreach ($parsed as $entry) {
-            $content = s(
-                ' - ' .
-                $entry['sender'] . ': ' .
-                $entry['message']
+            // Date in a fixed column, so wrapped lines of the message start after "date -".
+            $date = html_writer::span(
+                html_writer::tag('strong', s($entry['date'])) . ' -',
+                'text-nowrap flex-shrink-0 me-1'
             );
-            $modalbody .= html_writer::tag(
-                'div',
-                html_writer::tag('strong', s($entry['date'])) . $content,
-                ['class' => 'mb-2']
-            );
+            $content = html_writer::div(s($entry['sender'] . ': ' . $entry['message']));
+            $modalbody .= html_writer::div($date . $content, 'd-flex mb-2');
         }
         $closex = html_writer::tag(
             'button',
@@ -381,15 +378,15 @@ class assignments_table extends wunderbyte_table {
 
         $eye = html_writer::link(
             '#',
-            html_writer::tag('i', '', ['class' => 'icon fa fa-eye']),
+            html_writer::tag('i', '', ['class' => 'icon fa-solid fa-eye']),
             [
                 'data-toggle' => 'modal',
                 'data-bs-toggle' => 'modal',
                 'data-target' => '#' . $modalid,
                 'data-bs-target' => '#' . $modalid,
                 'class' => 'ml-2 text-decoration-none',
-                'title' => get_string('view'),
-                'aria-label' => get_string('view'),
+                'title' => taskflow_stringmanager::get_string('showchatmessages'),
+                'aria-label' => taskflow_stringmanager::get_string('showchatmessages'),
             ]
         );
 

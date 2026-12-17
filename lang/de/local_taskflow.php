@@ -569,6 +569,7 @@ $string['shortcodespassword'] = "Passwort";
 $string['shortcodespassword_desc'] = "Wenn Sie hier einen Wert eingeben, können Shortcodes nur mit dem Parameter 'password' verwendet werden, ansonsten kommt eine Warnung.";
 $string['showassignmentslist'] = 'Aufgabenliste anzeigen';
 $string['showassignmentslist_desc'] = 'Zeige eine Liste aller zugeordneten Aufgaben auf individuellen Übersichtsseiten der Aufgaben an.';
+$string['showchatmessages'] = 'Chatnachrichten anzeigen';
 $string['specificuser'] = 'Wähle bestimmten User aus';
 $string['specificuserchoose'] = 'Bestimmter Empfänger';
 $string['startdate'] = 'Zuweisungsdatum';

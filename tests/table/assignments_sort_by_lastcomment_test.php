@@ -18,6 +18,7 @@ namespace local_taskflow\table;
 
 use advanced_testcase;
 use local_taskflow\local\assignments\assignment;
+use local_taskflow\taskflow_stringmanager;
 use stdClass;
 use tool_mocktesttime\time_mock;
 
@@ -178,5 +179,31 @@ final class assignments_sort_by_lastcomment_test extends advanced_testcase {
             get_string('nocomments', 'local_taskflow'),
             $table->col_lastinternalcomment($empty)
         );
+    }
+
+    /**
+     * The eye opens the chat modal with a filled icon and a tooltip, and the modal entries keep
+     * the date in its own column so wrapped message lines are indented.
+     *
+     * @covers \local_taskflow\table\assignments_table::col_lastinternalcomment
+     */
+    public function test_eye_icon_and_modal_markup(): void {
+        $this->setAdminUser();
+        $table = new assignments_table('testtable');
+
+        $row = new stdClass();
+        $row->id = 4244;
+        $row->lastinternalcomment = 18;
+        $row->lastinternalcommentblob = '5 | Jane Doe | ' . time() . ' | hello from the chat';
+        $html = $table->col_lastinternalcomment($row);
+
+        $this->assertStringContainsString('fa-solid fa-eye', $html);
+        $this->assertStringContainsString(
+            'title="' . taskflow_stringmanager::get_string('showchatmessages') . '"',
+            $html
+        );
+        $this->assertStringContainsString('<div class="d-flex mb-2">', $html);
+        $this->assertStringContainsString('<span class="text-nowrap flex-shrink-0 me-1">', $html);
+        $this->assertStringContainsString('<div>Jane Doe: hello from the chat</div>', $html);
     }
 }
