@@ -84,16 +84,22 @@
                </div>
           </div>
           <div class="wunderbyte_table_container showontop {{uniqueid}}">
-               {{! Filters (left) and search (right) in one row. The space between them adapts to the width. }}
-               <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+               {{! Filters (left) and search (right) in one row. The space between them adapts to the width.
+                    Below lg the filters take the full width and the search goes underneath. }}
+               <div class="tuines-filterrow d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
                     {{#filter}}
                     {{! The filters are a named region (MUSI-965, PDF 67). The aside tag stays for the CSS and JS. }}
-                    <aside role="region" tabindex="-1" id="filteroptions_{{idstring}}" aria-label="{{#str}} filter_heading, local_wunderbyte_table {{/str}}" class="wunderbyte_table_components bg-transparent p-0 mw-100 flex-grow-1 flex-lg-grow-0">
-                         {{> local_wunderbyte_table/component_filter }}
+                    <aside role="region" tabindex="-1" id="filteroptions_{{idstring}}" aria-label="{{#str}} filter_heading, local_wunderbyte_table {{/str}}" class="wunderbyte_table_components bg-transparent p-0 mw-100 col-12 col-lg-auto">
+                         {{! Fixed label above each filter. The closed filter shows "Select options", the name stays
+                             in the button for screen readers. }}
+                         {{< local_wunderbyte_table/component_filter }}
+                              {{$wbtfilterlabel}}<span class="d-block fw-bold mb-1" aria-hidden="true">{{name}}</span>{{/wbtfilterlabel}}
+                              {{$wbtfilterbuttoncontent}}<span class="visually-hidden">{{name}}</span><span aria-hidden="true">{{#str}} selectoptions, local_taskflow {{/str}}</span>{{/wbtfilterbuttoncontent}}
+                         {{/ local_wunderbyte_table/component_filter }}
                          {{> local_wunderbyte_table/component_infinitescroll }}
                     </aside>
                     {{/filter}}
-                    <div class="ms-auto">
+                    <div class="ms-lg-auto">
                          {{> local_wunderbyte_table/component_search }}
                     </div>
                </div>

@@ -211,12 +211,12 @@ class assignmentsdashboard implements renderable, templatable {
         foreach ($filters as $filter) {
             switch ($filter) {
                 case 'status':
-                    $statusfilter = new standardfilter('status', taskflow_stringmanager::get_string('status'));
+                    $statusfilter = new standardfilter('status', taskflow_stringmanager::get_string('filter:status'));
                     $statusfilter->add_options(assignment_status_facade::get_all_wanted_stati());
                     $table->add_filter($statusfilter);
                     break;
                 case 'rulename':
-                    $rulefilter = new standardfilter('rulename', taskflow_stringmanager::get_string('rulenameheader'));
+                    $rulefilter = new standardfilter('rulename', taskflow_stringmanager::get_string('filter:rulename'));
                     $table->add_filter($rulefilter);
                     break;
                 case 'completed':
