@@ -279,3 +279,9 @@
 [data-id="commentform"] [id^="fitem_id_commenthistory"] table {
     width: 100%;
 }
+
+/* Rules dashboard: edit and delete on the text line of the row (wunderbyte_table pushes the action buttons down). */
+.rulestable .wbtable-actionbuttons-container {
+    margin-top: 0;
+    margin-bottom: 0;
+}

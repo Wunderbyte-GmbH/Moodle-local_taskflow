@@ -28,11 +28,19 @@
 }}
 
 <div class="local-taskflow-rulesdashboard">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <h2 class="h4 mb-0">{{#str}} rulesdashboard, local_taskflow {{/str}}</h2>
-        {{#url}}
-            <a class="btn btn-primary" href="{{url}}">{{createrulelabel}}</a>
-        {{/url}}
+    {{! Same grid as the top bar of the table (wunderbyte_table): the button ends where the search ends.
+        The heading has no left padding, so it starts with the description and the table. }}
+    <div class="container-fluid mb-2">
+        <div class="row align-items-center gy-2">
+            <div class="col ps-0">
+                <h2 class="h4 mb-0">{{#str}} rulesdashboard, local_taskflow {{/str}}</h2>
+            </div>
+            {{#url}}
+            <div class="col-auto">
+                <a class="btn btn-primary" href="{{url}}">{{createrulelabel}}</a>
+            </div>
+            {{/url}}
+        </div>
     </div>
     <p>{{#str}} rulesdescription, local_taskflow {{/str}}</p>
     <div class="rulestable">{{{table}}}</div>
