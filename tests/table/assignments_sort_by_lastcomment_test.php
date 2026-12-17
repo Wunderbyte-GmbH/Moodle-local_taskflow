@@ -204,6 +204,6 @@ final class assignments_sort_by_lastcomment_test extends advanced_testcase {
         );
         $this->assertStringContainsString('<div class="d-flex mb-2">', $html);
         $this->assertStringContainsString('<span class="text-nowrap flex-shrink-0 me-1">', $html);
-        $this->assertStringContainsString('<div>Jane Doe: hello from the chat</div>', $html);
+        $this->assertStringContainsString('<div class="text-break">Jane Doe: hello from the chat</div>', $html);
     }
 }

@@ -289,7 +289,7 @@ class assignments_table extends wunderbyte_table {
                 html_writer::tag('strong', s($entry['date'])) . ' -',
                 'text-nowrap flex-shrink-0 me-1'
             );
-            $content = html_writer::div(s($entry['sender'] . ': ' . $entry['message']));
+            $content = html_writer::div(s($entry['sender'] . ': ' . $entry['message']), 'text-break');
             $modalbody .= html_writer::div($date . $content, 'd-flex mb-2');
         }
         $closex = html_writer::tag(
