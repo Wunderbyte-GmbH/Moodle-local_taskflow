@@ -22,19 +22,18 @@
     {
         "userid": 1,
         "table": "<div>Example table HTML</div>",
-        "url": "https://example.com/createrule"
+        "url": "https://example.com/createrule",
+        "createrulelabel": "Create rule"
     }
 }}
 
-<div class="card">
-    <div class="card-header">
-        <h2>{{#str}} rulesdashboard, local_taskflow {{/str}}</h2>
+<div class="local-taskflow-rulesdashboard">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="h4 mb-0">{{#str}} rulesdashboard, local_taskflow {{/str}}</h2>
+        {{#url}}
+            <a class="btn btn-primary" href="{{url}}">{{createrulelabel}}</a>
+        {{/url}}
     </div>
-    <div class="card-body">
-        <p>{{#str}} rulesdescription, local_taskflow {{/str}}</p>
-            <div class="rulestable">{{{table}}}</div>
-            {{#url}}
-                <a class="btn btn-primary" href="{{url}}">{{#str}} createrule, local_taskflow {{/str}}</a>
-            {{/url}}
-    </div>
+    <p>{{#str}} rulesdescription, local_taskflow {{/str}}</p>
+    <div class="rulestable">{{{table}}}</div>
 </div>

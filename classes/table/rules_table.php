@@ -64,10 +64,14 @@ class rules_table extends wunderbyte_table {
             'returnurl' => $returnurlout,
         ]);
 
-        $html = html_writer::div(html_writer::link(
+        $editlink = html_writer::link(
             $url->out(),
-            "<i class='icon fa fa-edit'></i>"
-        ));
+            "<i class='icon fa fa-edit'></i>",
+            [
+                'title' => get_string('edit'),
+                'aria-label' => get_string('edit'),
+            ]
+        );
         $data[] = [
             'label' => '',
             'href' => '#',
@@ -90,9 +94,12 @@ class rules_table extends wunderbyte_table {
             ],
         ];
         table::transform_actionbuttons_array($data);
-        return
-            $html .
-            $OUTPUT->render_from_template('local_wunderbyte_table/component_actionbutton', ['showactionbuttons' => $data]);
+        // Edit and delete side by side.
+        return html_writer::div(
+            $editlink .
+            $OUTPUT->render_from_template('local_wunderbyte_table/component_actionbutton', ['showactionbuttons' => $data]),
+            'd-flex align-items-center'
+        );
     }
 
     /**

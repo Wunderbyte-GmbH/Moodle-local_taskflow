@@ -69,6 +69,8 @@ final class rules_table_test extends advanced_testcase {
         $result = $table->col_actions($row);
         $this->assertStringContainsString('/local/taskflow/editrule.php?id=42', $result);
         $this->assertStringContainsString('fa-edit', $result);
+        $this->assertStringContainsString('title="' . get_string('edit') . '"', $result);
+        $this->assertStringStartsWith('<div class="d-flex align-items-center">', $result);
     }
 
     /**

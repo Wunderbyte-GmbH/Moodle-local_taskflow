@@ -105,6 +105,7 @@ class rulesdashboard implements renderable, templatable {
             // Add the link to editing the rules.
             $url = new moodle_url('/local/taskflow/editrule.php', ['id' => 0]);
             $this->data['url'] = $url->out(false);
+            $this->data['createrulelabel'] = taskflow_stringmanager::get_string('createrule');
         }
 
         return $this->data;

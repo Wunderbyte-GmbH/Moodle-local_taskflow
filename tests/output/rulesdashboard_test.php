@@ -85,5 +85,8 @@ final class rulesdashboard_test extends advanced_testcase {
         // Check that the export adds the expected URL.
         $this->assertArrayHasKey('url', $data);
         $this->assertStringContainsString('/local/taskflow/editrule.php?id=0', $data['url']);
+
+        // The button label goes through the adapter-aware string manager.
+        $this->assertSame(\local_taskflow\taskflow_stringmanager::get_string('createrule'), $data['createrulelabel']);
     }
 }
