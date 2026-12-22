@@ -384,7 +384,7 @@ class assignments_table extends wunderbyte_table {
                 'data-bs-toggle' => 'modal',
                 'data-target' => '#' . $modalid,
                 'data-bs-target' => '#' . $modalid,
-                'class' => 'ml-2 text-decoration-none',
+                'class' => 'ms-2 ml-2 text-decoration-none',
                 'title' => taskflow_stringmanager::get_string('showchatmessages'),
                 'aria-label' => taskflow_stringmanager::get_string('showchatmessages'),
             ]

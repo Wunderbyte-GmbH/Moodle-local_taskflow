@@ -110,7 +110,7 @@ class bulkcheck implements renderable, templatable {
 
         $table->actionbuttons[] = [
             'label' => taskflow_stringmanager::get_string('bulkchecksendselected'),
-            'class' => 'btn btn-success btn-sm mr-2',
+            'class' => 'btn btn-success btn-sm me-2 mr-2',
             'href' => '#',
             'iclass' => 'fa fa-paper-plane',
             'arialabel' => 'releaseselected',
@@ -130,7 +130,7 @@ class bulkcheck implements renderable, templatable {
 
         $table->actionbuttons[] = [
             'label' => taskflow_stringmanager::get_string('bulkcheckdismissselected'),
-            'class' => 'btn btn-danger btn-sm mr-2',
+            'class' => 'btn btn-danger btn-sm me-2 mr-2',
             'href' => '#',
             'iclass' => 'fa fa-ban',
             'arialabel' => 'dismissselected',
@@ -150,7 +150,7 @@ class bulkcheck implements renderable, templatable {
 
         $table->actionbuttons[] = [
             'label' => taskflow_stringmanager::get_string('bulkcheckreleaseall', $parked),
-            'class' => 'btn btn-outline-success btn-sm mr-2',
+            'class' => 'btn btn-outline-success btn-sm me-2 mr-2',
             'href' => '#',
             'iclass' => 'fa fa-paper-plane',
             'arialabel' => 'releaseall',

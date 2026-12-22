@@ -74,14 +74,14 @@
 
   <!-- Eckdaten -->
   <div class="card mb-4">
-    <div class="card-header d-flex justify-content-between align-items-center pr-4">
+    <div class="card-header d-flex justify-content-between align-items-center pe-4 pr-4">
     <h2>{{#str}} myassignmentto , local_taskflow {{/str}} {{fullname}}</h2>
     <img src="{{profilepicurl}}" alt="Profile Picture" class="profile-circle">
     </div>
     <div class="card-body">
         {{#assignmentdata}}
         {{#allowselfnotrelevant}}
-            <p class="text-right">
+            <p class="text-end text-right">
                 <button class="btn btn-primary btn-sm"
                     data-action="opennotreeleavantmodal"
                     data-assignmentid="{{assignmentid}}"
@@ -91,7 +91,7 @@
             </p>
         {{/allowselfnotrelevant}}
         {{#allowselfextension}}
-            <p class="text-right">
+            <p class="text-end text-right">
                 <button class="btn btn-primary btn-sm"
                     data-action="requestprolongation"
                     data-assignmentid="{{assignmentid}}"
@@ -116,8 +116,8 @@
                 <li class="custom-li{{#completed}} completed{{/completed}}">
                     <div class="d-flex justify-content-between align-items-center">
                     <span>
-                        {{#completed}}<i class="fas fa-circle-check text-success mr-1" aria-hidden="true"></i>{{/completed}}
-                        {{^completed}}<i class="fas fa-triangle-exclamation target-status-warning mr-1" aria-hidden="true"></i>{{/completed}}
+                        {{#completed}}<i class="fas fa-circle-check text-success me-1 mr-1" aria-hidden="true"></i>{{/completed}}
+                        {{^completed}}<i class="fas fa-triangle-exclamation target-status-warning me-1 mr-1" aria-hidden="true"></i>{{/completed}}
                         {{targettypestr}}
                         (
                         {{#completed}}{{#str}} completed , local_taskflow {{/str}}{{/completed}}
@@ -142,7 +142,7 @@
                     {{#evidence.evidence_name}}
                     <div class="d-flex justify-content-between align-items-center">
                     {{#displayactionbuttons}}
-                        <button class="btn btn-primary btn-sm mr-2"
+                        <button class="btn btn-primary btn-sm me-2 mr-2"
                             data-action="openuserevidencemodal"
                             data-targetid="{{targetid}}"
                             data-assignmentid="{{assignmentid}}"
@@ -153,7 +153,7 @@
                             <i class="fas fa-edit"></i> {{#str}} status {{/str}}
                         </button>
                         <! -- Disable Edit Button -->
-                        <!--button class="btn btn-primary btn-sm mr-2"
+                        <!--button class="btn btn-primary btn-sm me-2 mr-2"
                             data-action="openuserevidencemodal"
                             data-targetid="{{targetid}}"
                             data-assignmentid="{{assignmentid}}"
@@ -207,7 +207,7 @@
                 </div>
                 {{/evidence}}
                 {{#notrelevant}}
-                    <button class="btn btn-primary btn-sm mr-2"
+                    <button class="btn btn-primary btn-sm me-2 mr-2"
                         data-action="opennotreleavantmodal"
                         data-assignmentid="{{assignmentid}}">
                         <i class="fas fa-edit"></i> {{#str}} status {{/str}}
@@ -224,7 +224,7 @@
   {{#hascompetency}}
   {{#courselist}}
     <div class="card mb-4">
-        <div class="card-header d-flex justify-content-between align-items-center pr-4">
+        <div class="card-header d-flex justify-content-between align-items-center pe-4 pr-4">
         <h2>{{#str}} possiblecourses , local_taskflow {{/str}}: {{targetname}}</h2>
         <div class="profile-circle"><i class="fa fa-graduation-cap text-dark" aria-hidden="true"></i></div>
         </div>
@@ -237,7 +237,7 @@
     {{/courselist}}
     {{^courselist}}
     <div class="card mb-4">
-        <div class="card-header d-flex justify-content-between align-items-center pr-4">
+        <div class="card-header d-flex justify-content-between align-items-center pe-4 pr-4">
         <h2>{{#str}} possiblecourses , local_taskflow {{/str}}:</h2>
         <div class="profile-circle"><i class="fa fa-graduation-cap text-dark" aria-hidden="true"></i></div>
         </div>
