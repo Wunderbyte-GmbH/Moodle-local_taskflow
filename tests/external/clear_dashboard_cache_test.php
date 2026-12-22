@@ -78,5 +78,8 @@ final class clear_dashboard_cache_test extends advanced_testcase {
         $result = clear_dashboard_cache::execute($USER->id);
         $this->assertEquals('missing', $result['status']);
         $this->assertStringContainsString('not present', $result['message']);
+
+        // The web service must not call debugging(), e.g. for deprecated class names.
+        $this->assertDebuggingNotCalled();
     }
 }

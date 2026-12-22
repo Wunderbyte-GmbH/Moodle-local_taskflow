@@ -74,6 +74,9 @@ final class search_users_test extends advanced_testcase {
             }
         }
         $this->assertTrue($found, 'Expected user Alice to be returned from search_users::execute().');
+
+        // The web service must not call debugging(), e.g. for deprecated class names.
+        $this->assertDebuggingNotCalled();
     }
 
     /**

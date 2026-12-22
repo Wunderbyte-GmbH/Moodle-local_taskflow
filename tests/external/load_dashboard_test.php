@@ -92,6 +92,9 @@ final class load_dashboard_test extends advanced_testcase {
 
         // JS footer code may be empty string or contain AMD requires.
         $this->assertIsString($result['js']);
+
+        // The web service must not call debugging(), e.g. for deprecated class names.
+        $this->assertDebuggingNotCalled();
     }
 
     /**
