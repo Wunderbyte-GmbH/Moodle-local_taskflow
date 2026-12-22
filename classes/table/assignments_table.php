@@ -422,7 +422,9 @@ class assignments_table extends wunderbyte_table {
                 'title' => taskflow_stringmanager::get_string('newinternalmessages'),
                 'aria-label' => taskflow_stringmanager::get_string('newinternalmessages'),
                 'data-toggle' => 'tooltip',
+                'data-bs-toggle' => 'tooltip',
                 'data-placement' => 'top',
+                'data-bs-placement' => 'top',
             ]);
         }
         return $notificationicon . $preview . $eye . $modal;
