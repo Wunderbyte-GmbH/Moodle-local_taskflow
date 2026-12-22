@@ -29,6 +29,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// This import path is deprecated since Moodle 5.3 (MDL-88766) and will be removed in 7.0.
+// The replacement, import {Tab} from 'bootstrap', does not exist before 5.3.
+// TODO: Switch to it once Moodle 5.3 is the lowest supported version.
 import Tab from 'theme_boost/bootstrap/tab';
 
 export const init = () => {

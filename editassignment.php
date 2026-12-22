@@ -26,7 +26,6 @@ use core\notification;
 use local_taskflow\event\assignment_seen;
 use local_taskflow\local\assignments\assignment;
 use local_taskflow\local\supervisor\supervisor;
-use context_system;
 use local_taskflow\output\editassignment_template_data_factory;
 
 require('../../config.php');

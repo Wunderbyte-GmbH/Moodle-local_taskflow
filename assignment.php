@@ -26,7 +26,6 @@ use core\notification;
 use local_taskflow\event\assignment_seen;
 use local_taskflow\local\assignment_process\assignment_preprocessor;
 use local_taskflow\output\singleassignment;
-use context_system;
 
 require('../../config.php');
 require_login();

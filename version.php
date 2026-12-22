@@ -26,9 +26,9 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_taskflow';
 $plugin->release = '1.3.2';
-$plugin->supported = [405, 502];
+$plugin->supported = [405, 503];
 $plugin->version = 2026100800;
-$plugin->requires = 2022112800;
+$plugin->requires = 2024100700; // Moodle 4.5.
 $plugin->maturity = MATURITY_STABLE;
 $plugin->dependencies = [
     'local_multistepform' => 2025050800,
