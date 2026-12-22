@@ -18,6 +18,7 @@ namespace local_taskflow\external_data;
 
 use advanced_testcase;
 use tool_mocktesttime\time_mock;
+use local_taskflow\local\compatibility\user_api;
 use local_taskflow\local\external_adapter\external_api_repository;
 use stdClass;
 
@@ -64,7 +65,6 @@ final class receive_external_update_user_data_test extends advanced_testcase {
      */
     private function create_test_user(): void {
         global $DB, $CFG;
-        require_once($CFG->dirroot . '/user/lib.php');
         $users = [
             [
                 'firstname' => 'Alice',
@@ -94,7 +94,7 @@ final class receive_external_update_user_data_test extends advanced_testcase {
             $user->firstname = $dbuser['firstname'];
             $user->lastname = $dbuser['lastname'];
             $user->password = 'Test@1234';
-            $user->id = user_create_user($user);
+            $user->id = user_api::create_user($user);
             $this->update_user_custom_profile_field($user->id, 'unit_info', $dbuser['ou']);
         }
     }

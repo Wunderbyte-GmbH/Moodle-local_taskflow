@@ -18,6 +18,7 @@ namespace local_taskflow\messages\placeholders;
 
 use advanced_testcase;
 use tool_mocktesttime\time_mock;
+use local_taskflow\local\compatibility\user_api;
 use local_taskflow\local\messages\messages_factory;
 use stdClass;
 
@@ -163,8 +164,7 @@ final class render_placeholders_test extends advanced_testcase {
             'email' => 'testuser9999@example.com',
             'mnethostid' => 1,
         ];
-        require_once(__DIR__ . '/../../../../../user/lib.php');
-        $newuserid = user_create_user((object)$user, false, false);
+        $newuserid = user_api::create_user((object)$user, false, false);
         return $newuserid;
     }
 

@@ -19,6 +19,7 @@ namespace local_taskflow\external_data;
 use advanced_testcase;
 use tool_mocktesttime\time_mock;
 use cache_helper;
+use local_taskflow\local\compatibility\user_api;
 use local_taskflow\local\external_adapter\external_api_repository;
 use local_taskflow\plugininfo\taskflowadapter;
 use taskflowadapter_ksw\adapter;
@@ -132,14 +133,14 @@ final class receive_external_data_supervisor_change_thour_test extends advanced_
 
         $hugoprofile->$externalsupervisoridfield = $marieexternalid;
         profile_save_custom_fields($hugo->id, (array)$hugoprofile);
-        user_update_user($hugo, false, true);
+        user_api::update_user($hugo, false, true);
 
         $hugomarieprofile = profile_user_record($hugo->id);
         $this->assertNotEmpty($hugomarieprofile->$externalidfield);
 
         $hugoprofile->$externalsupervisoridfield = $sophieexternalid;
         profile_save_custom_fields($hugo->id, (array)$hugoprofile);
-        user_update_user($hugo, false, true);
+        user_api::update_user($hugo, false, true);
 
         $hugosophieprofile = profile_user_record($hugo->id);
         $this->assertNotEmpty($hugosophieprofile->$externalidfield);

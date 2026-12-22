@@ -27,6 +27,7 @@ namespace local_taskflow\eventhandlers;
 
 use advanced_testcase;
 use tool_mocktesttime\time_mock;
+use local_taskflow\local\compatibility\user_api;
 use local_taskflow\local\personas\unit_members\types\unit_member;
 
 /**
@@ -127,8 +128,7 @@ final class moodle_user_created_updated_test extends advanced_testcase {
         $user->timecreated = time();
         $user->timemodified = time();
 
-        require_once(__DIR__ . '/../../../../user/lib.php');
-        $user->id = user_create_user($user);
+        $user->id = user_api::create_user($user);
         $itdepartment = $DB->get_record(
             'local_taskflow_units',
             ['name' => 'IT Department'],
@@ -136,7 +136,6 @@ final class moodle_user_created_updated_test extends advanced_testcase {
         );
         unit_member::create($user->id, $itdepartment->id);
         $user->firstname = 'Peter';
-        require_once(__DIR__ . '/../../../../user/lib.php');
-        user_update_user($user);
+        user_api::update_user($user);
     }
 }

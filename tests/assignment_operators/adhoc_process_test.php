@@ -22,6 +22,7 @@ use core_user;
 use local_taskflow\local\adhoc_task_process\adhoc_task_controller;
 use local_taskflow\local\assignment_process\assignments\assignments_controller;
 use local_taskflow\local\assignment_process\filters\filters_controller;
+use local_taskflow\local\compatibility\user_api;
 use local_taskflow\local\messages\messages_factory;
 
 defined('MOODLE_INTERNAL') || die();
@@ -76,9 +77,7 @@ final class adhoc_process_test extends advanced_testcase {
             'exit' => 26233232222,
             'manager' => null,
         ];
-        require_once(__DIR__ . '/../../../../user/lib.php');
-
-        $newuserid = user_create_user((object)$user, false, false);
+        $newuserid = user_api::create_user((object)$user, false, false);
         $moodleuser = core_user::get_user($newuserid);
         $moodleuser->profile_field_unit_info = json_encode([$unitinfo]);
         profile_save_data($moodleuser);
