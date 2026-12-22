@@ -212,7 +212,8 @@ class assignmentsdashboard implements renderable, templatable {
             switch ($filter) {
                 case 'status':
                     $statusfilter = new standardfilter('status', taskflow_stringmanager::get_string('filter:status'));
-                    $statusfilter->add_options(assignment_status_facade::get_all_wanted_stati());
+                    // Assignments can be planned or not relevant (negative identifiers): the filter names them too.
+                    $statusfilter->add_options(assignment_status_facade::get_all_wanted_stati(true));
                     $table->add_filter($statusfilter);
                     break;
                 case 'rulename':

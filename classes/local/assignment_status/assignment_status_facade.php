@@ -135,13 +135,14 @@ class assignment_status_facade {
     /**
      * Returns all the stati that are not excluded.
      *
+     * @param bool $includenegative Also return the stati with a negative identifier (planned, not relevant).
      * @return array
      *
      */
-    public static function get_all_wanted_stati() {
+    public static function get_all_wanted_stati(bool $includenegative = false) {
         $adapter = get_config('local_taskflow', 'external_api_option');
         $excludedstati = get_config("taskflowadapter_{$adapter}", 'excludestatus');
-        $allstati = self::get_all_names();
+        $allstati = self::get_all_names($includenegative);
         if (empty($excludedstati)) {
             return $allstati;
         }
