@@ -25,15 +25,13 @@
 
 namespace local_taskflow\local\personas\moodle_users\types;
 
+use local_taskflow\local\compatibility\user_api;
 use local_taskflow\local\external_adapter\external_api_base;
 use local_taskflow\local\users_profile\users_profile_factory;
 use local_taskflow\local\users_profile\users_profile_interface;
 use local_taskflow\plugininfo\taskflowadapter;
 use moodle_exception;
 use stdClass;
-
-defined('MOODLE_INTERNAL') || die();
-require_once($CFG->dirroot . '/user/lib.php');
 
 /**
  * Class unit_member
@@ -104,7 +102,7 @@ class moodle_user {
                 'phone' => $this->user['phone'] ?? '',
                 'email' => $this->user['email'] ?? '',
             ];
-            user_update_user($updatedata, false);
+            user_api::update_user($updatedata, false);
             $this->userdatarepo->update_or_create();
         }
         return $moodleuser;
@@ -198,7 +196,7 @@ class moodle_user {
         $newuser->lastname = $this->user['lastname'];
         $newuser->password = self::generate_random_password();
         $newuser->timecreated = time();
-        $newuser->id = user_create_user($newuser);
+        $newuser->id = user_api::create_user($newuser);
         return $newuser;
     }
 
